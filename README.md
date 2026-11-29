@@ -65,7 +65,7 @@ sequenceDiagram
 | `packages/appliance_discovery.yaml` | Helpers and scripts behind the Devices page (find, name, track, ignore, scan) |
 | `packages/grid_check.yaml` | Grid/meter cross-checks and the hot water power fallback from its phase |
 | `packages/bill_check.yaml` | Daily cost vs the retailer's bill (GloBird ZEROHERO, free-window cap): tariff-specific, adapt or drop |
-| `dashboards/devices_view.json` | The **Devices** dashboard view (paste into a dashboard's raw config `views:`) |
+| `dashboards/devices_view.yaml` (+ `.json`) | The **Devices** dashboard view: Now by phase (with icons and pop-ups), Check recent detections, Find a device, Discovered devices, Scan history, Usage details. Built-in cards only. Paste it under `views:` in a dashboard's Raw configuration editor. |
 | `tools/` | Offline replay, test harness and history backfill scripts (see below) |
 | `examples/fingerprint_seed.example.json` | Example "taught" fingerprints (confirmed runs) |
 | `docs/LEARNINGS.md` | What worked, what didn't, and why. **Read this first.** |
