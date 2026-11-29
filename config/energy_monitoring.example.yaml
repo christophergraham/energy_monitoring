@@ -1,0 +1,76 @@
+# Energy monitoring configuration
+# ---------------------------------------------------------------------------------------------
+# One file describes your meters and plugs. It is read by:
+#   * pyscript/appliance_detector.py  (copy this file to /config/energy_monitoring.yaml)
+#   * tools/generate.py               (writes packages/energy_dashboard.yaml from it)
+#   * tools/setup_energy_dashboard.py (adds phases / plugs / detected devices to the Energy dashboard)
+#   * tools/backfill/*.py             (history replay and rewrite)
+#
+# This example is the 3-phase house the project was built on: Sigenergy battery (fast per-phase
+# grid meter, read over Modbus every 2 s), Huawei inverters + DTSU666 grid meter, 18 smart plugs.
+# Units: W or kW are both fine (the templates check each sensor's unit).
+
+phases: [a, b, c]            # single-phase house: [a]
+
+meters:
+  # Whole-house consumption (what the house drew, not counting battery charging).
+  house_power: sensor.sigen_plant_consumed_power
+
+  # Grid power for each phase. Fast (<= 5 s) is what makes device detection work.
+  grid_phase_power:
+    a: sensor.sigen_plant_grid_phase_a_active_power
+    b: sensor.sigen_plant_grid_phase_b_active_power
+    c: sensor.sigen_plant_grid_phase_c_active_power
+  grid_phase_sign: 1         # 1 if positive = buying from the grid, -1 if positive = exporting
+
+  # Optional: reactive power per phase (kvar or var). Helps tell heaters from motors/electronics.
+  grid_phase_reactive:
+    a: sensor.sigen_plant_grid_phase_a_reactive_power
+    b: sensor.sigen_plant_grid_phase_b_reactive_power
+    c: sensor.sigen_plant_grid_phase_c_reactive_power
+
+  # Whole-grid power, solar and battery: used for the "battery & inverter losses" device.
+  grid_power: sensor.power_meter_active_power
+  grid_sign: -1              # this Huawei meter reads positive when exporting
+  solar_power: sensor.inverter_active_power
+  battery_power: sensor.sigen_plant_battery_power
+  battery_sign: 1            # 1 if positive = charging
+
+  # Optional: a second per-phase meter. The history scan uses it to vote which phase a step was on
+  # when it replays the whole-house reading (before per-phase history existed).
+  vote_phase_power:
+    a: sensor.power_meter_phase_a_active_power
+    b: sensor.power_meter_phase_b_active_power
+    c: sensor.power_meter_phase_c_active_power
+  vote_phase_sign: -1        # positive = exporting on this meter
+
+# Every device with its own meter (smart plug, CT, integration). phase = which phase it's wired to
+# (check by switching it on and watching the phase readings). energy = its kWh sensor for the Energy
+# dashboard. always_busy: true for things that run most of the time (fridges, pumps) so the
+# detector doesn't list them as "running at the same time" clues. abs: true if it reports negative watts.
+plugs:
+  - {entity: sensor.sonoff_1001e87340_power,     name: Aircon upstairs,   phase: a, energy: sensor.sonoff_1001e87340_energy_day}
+  - {entity: sensor.sonoff_1001e8783f_power,     name: Pool heat pump,    phase: a, energy: sensor.sonoff_1001e8783f_energy_day}
+  - {entity: sensor.fishpond_current_consumption, name: Pool solar,       phase: a, energy: sensor.serverroom_today_s_consumption, always_busy: true}
+  - {entity: sensor.smart_plug_mini_power_4,     name: Freezer,           phase: a, energy: sensor.smart_plug_mini_energy_4, always_busy: true}
+  - {entity: sensor.smart_plug_mini_power_8,     name: TV downstairs,     phase: a, energy: sensor.smart_plug_mini_energy_8}
+  - {entity: sensor.tesla_power,                 name: Tesla,             phase: a, energy: sensor.tesla_energy}
+  - {entity: sensor.chlorinator_pool_power,      name: Pool chlorinator,  phase: a, energy: sensor.chlorinator_pool_energy, always_busy: true}
+  - {entity: sensor.smart_plug_mini_power_2,     name: Pool robot,        phase: a, energy: sensor.smart_plug_mini_energy_2, always_busy: true}
+  - {entity: sensor.smart_plug_mini_power,       name: Washing machine,   phase: b, energy: sensor.smart_plug_mini_energy}
+  - {entity: sensor.smart_plug_mini_power_3,     name: Dishwasher,        phase: b, energy: sensor.smart_plug_mini_energy_3}
+  - {entity: sensor.dryer_current_consumption,   name: Office,            phase: b, energy: sensor.dryer_today_s_consumption, always_busy: true}
+  - {entity: sensor.smart_plug_mini_power_5,     name: Fridge,            phase: b, energy: sensor.smart_plug_mini_energy_5, always_busy: true}
+  - {entity: sensor.smart_plug_mini_power_7,     name: TV upstairs,       phase: b, energy: sensor.smart_plug_mini_energy_7}
+  - {entity: sensor.smart_plug_mini_power_9,     name: Dryer,             phase: b, energy: sensor.smart_plug_mini_energy_9}
+  - {entity: sensor.sonoff_1001e87833_power,     name: Aircon downstairs, phase: c, energy: sensor.sonoff_1001e87833_energy_day}
+  - {entity: sensor.smart_plug_mini_power_6,     name: Outdoor fridge,    phase: c, energy: sensor.smart_plug_mini_energy_6, always_busy: true}
+  - {entity: sensor.smart_plug_mini_power_10,    name: Sonos,             phase: c, energy: sensor.smart_plug_mini_energy_10, always_busy: true}
+  - {entity: sensor.hot_water_power,             name: Hot water,         phase: c, energy: sensor.hot_water_energy, abs: true}
+
+# tools/generate.py: also create kWh (Riemann integration) sensors for the phase loads, untracked and
+# losses. Leave true for a new install; this house already had them as UI helpers, hence false.
+create_energy_sensors: false
+
+# Local time zone, used by the tools.
+timezone: Australia/Sydney

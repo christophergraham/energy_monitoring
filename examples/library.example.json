@@ -1,0 +1,191 @@
+{
+ "_comment": "Example device library (the detector keeps yours in /config/appliance_library.json). ph = phase; levels = watts; dmin/dmed/dmax = shortest/typical/longest run in seconds; group = look-alikes that can run together; var = variable power range; burst/light = garage-door style burst confirmed by a light; examples = taught fingerprints (dp = power step W, dur = s).",
+ "devices": {
+  "kettle": {
+   "name": "Kettle",
+   "ph": "c",
+   "levels": [
+    2240
+   ],
+   "dmin": 5,
+   "dmed": 160.0,
+   "dmax": 420.0
+  },
+  "toaster": {
+   "name": "Toaster & air fryer",
+   "ph": "b",
+   "levels": [
+    920,
+    1780
+   ],
+   "dmin": 40,
+   "dmed": 300.0,
+   "dmax": 2400.0,
+   "group": true
+  },
+  "microwave": {
+   "name": "Microwave",
+   "ph": "b",
+   "levels": [
+    1530
+   ],
+   "dmin": 10,
+   "dmed": 50,
+   "dmax": 900.0,
+   "var": [
+    150.0,
+    1650.0
+   ]
+  },
+  "downstairs_fridge": {
+   "name": "Downstairs fridge",
+   "ph": "a",
+   "levels": [
+    83
+   ],
+   "dmin": 5,
+   "dmed": 570,
+   "dmax": 4560
+  },
+  "garage_door": {
+   "name": "Garage door",
+   "ph": "a",
+   "levels": [
+    130
+   ],
+   "dmin": 5,
+   "dmed": 300,
+   "dmax": 900,
+   "burst": [
+    550,
+    1500
+   ],
+   "light": [
+    70,
+    220
+   ]
+  },
+  "heat_lamp": {
+   "name": "Heat lamp",
+   "ph": "b",
+   "levels": [
+    280
+   ],
+   "dmin": 5,
+   "dmed": 115,
+   "dmax": 780
+  }
+ },
+ "cands": {},
+ "nextid": 1,
+ "examples": [
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1725.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 40,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1719.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 40,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1731.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 45,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1741.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 40,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1739.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 40,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1777.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 35,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1756.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 40,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1724.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 35,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1805.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 35,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1792.0,
+   "dq": null,
+   "hour": 12,
+   "dur": 30,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1806.0,
+   "dq": null,
+   "hour": 13,
+   "dur": 35,
+   "src": "user"
+  },
+  {
+   "dev": "toaster",
+   "ph": "b",
+   "dp": 1747.0,
+   "dq": null,
+   "hour": 13,
+   "dur": 35,
+   "src": "user"
+  }
+ ]
+}

@@ -1011,6 +1011,12 @@ import json
 import time
 
 LIBFILE = "/config/appliance_library.json"
+# Your meters and plugs live in /config/energy_monitoring.yaml (see config/energy_monitoring.example.yaml).
+# The values below are only the defaults of the house this was built on; the file overrides them at load.
+CONFIG_FILE = "/config/energy_monitoring.yaml"
+PHASES = ["a", "b", "c"]
+ABS_PLUGS = ["sensor.hot_water_power"]
+VOTE_SIGN = {"sign": -1}
 QSRC = {"a": "sensor.sigen_plant_grid_phase_a_reactive_power", "b": "sensor.sigen_plant_grid_phase_b_reactive_power",
         "c": "sensor.sigen_plant_grid_phase_c_reactive_power"}   # kvar, every ~5 s
 SRC = {"a": "sensor.phase_a_unmetered", "b": "sensor.phase_b_unmetered", "c": "sensor.phase_c_unmetered"}
@@ -1021,6 +1027,53 @@ HELPER_ENERGY = ["hot_water_dispenser", "microwave", "toaster", "coffee_machine"
 
 G = {"find": None, "watch": None, "watch_hit": 0, "watch_sent": 0, "lib": None, "ph": {}, "day": None, "stats": {}, "was_p": {}, "dirty": False, "last_save": 0, "pub_devs": [],
      "today": {}, "last_tick": None, "pulse": {}, "pulse_p": {}, "events": [], "evid": 1, "conf": {}, "rsel": None}
+
+
+@pyscript_compile
+def _read_yaml(path):
+    import os
+    if not os.path.exists(path):
+        return None
+    import yaml
+    with open(path) as f:
+        return yaml.safe_load(f)
+
+
+def _apply_config(cfg):
+    """Take meters and plugs from /config/energy_monitoring.yaml (keeps the built-in defaults if there is no file)."""
+    if not cfg:
+        log.info("appliance detector: no %s, using built-in meters" % CONFIG_FILE)
+        return
+    m = cfg.get("meters") or {}
+    phs = [str(x).lower() for x in (cfg.get("phases") or ["a", "b", "c"])]
+    PHASES.clear()
+    PHASES.extend(phs)
+    SRC.clear()
+    QSRC.clear()
+    for ph in phs:
+        SRC[ph] = "sensor.phase_%s_unmetered" % ph
+        q = (m.get("grid_phase_reactive") or {}).get(ph)
+        if q:
+            QSRC[ph] = q
+    if m.get("house_power"):
+        VOTE_SIGN["house"] = m["house_power"]
+    HPH.clear()
+    for ph in (m.get("vote_phase_power") or {}):
+        HPH[str(ph).lower()] = m["vote_phase_power"][ph]
+    VOTE_SIGN["sign"] = float(m.get("vote_phase_sign", -1))
+    METERED.clear()
+    METERED_NAMES.clear()
+    ALWAYS_BUSY.clear()
+    ABS_PLUGS.clear()
+    for pl in (cfg.get("plugs") or []):
+        e = pl["entity"]
+        METERED.append(e)
+        METERED_NAMES[e] = [pl.get("name") or e, str(pl.get("phase", "a")).lower()]
+        if pl.get("always_busy"):
+            ALWAYS_BUSY.append(e)
+        if pl.get("abs"):
+            ABS_PLUGS.append(e)
+    log.info("appliance detector: %d phases, %d metered devices from %s" % (len(PHASES), len(METERED), CONFIG_FILE))
 
 
 @pyscript_compile
@@ -1078,7 +1131,11 @@ def _load():
         lib.vote_fn = _make_vote(task.executor(_read_file, SELF))
     except Exception as ex:
         log.warning("appliance fingerprint vote runs slow: %s" % ex)
-    G["ph"] = {"a": Phase("a", lib), "b": Phase("b", lib), "c": Phase("c", lib)}
+    _apply_config(task.executor(_read_yaml, CONFIG_FILE))
+    phs = {}
+    for ph in PHASES:
+        phs[ph] = Phase(ph, lib)
+    G["ph"] = phs
     # carry on where we left off after a reload, so devices that are on aren't folded into the background
     if data and data.get("live") and time.time() - data.get("saved", 0) < 600:
         for ph in G["ph"]:
@@ -1253,7 +1310,7 @@ def _first_seen(hass_obj, entity_ids, start_ts):
 
 
 @pyscript_compile
-def _replay_before(hass_obj, path, start_ts, cutoffs, devices):
+def _replay_before(hass_obj, path, start_ts, cutoffs, devices, phases="abc"):
     """Replay the per-phase readings from midnight to each device's first sensor reading, counting its runs."""
     import datetime
     from homeassistant.components.recorder import history
@@ -1266,7 +1323,7 @@ def _replay_before(hass_obj, path, start_ts, cutoffs, devices):
         return {}
     utc = datetime.timezone.utc
     ids = []
-    for ph in "abc":
+    for ph in phases:
         ids += ["sensor.phase_%s_unmetered" % ph, "sensor.phase_%s_untracked" % ph]
     raw = history.get_significant_states(hass_obj, datetime.datetime.fromtimestamp(start_ts, utc),
                                          datetime.datetime.fromtimestamp(end_ts, utc), entity_ids=ids,
@@ -1295,7 +1352,7 @@ def _replay_before(hass_obj, path, start_ts, cutoffs, devices):
 
     lib = ns["Library"](dict(devices))
     res = {}
-    for ph in "abc":
+    for ph in phases:
         um = series("sensor.phase_%s_unmetered" % ph)
         ut = series("sensor.phase_%s_untracked" % ph)
         first_um = um[0][0] if um else end_ts + 1
@@ -1351,7 +1408,7 @@ def _refresh_today():
                 if cut[eid] > midnight + 300:
                     cutoffs[eid[7:-6]] = cut[eid]
             if cutoffs:
-                G["pre"] = task.executor(_replay_before, hass, SELF, midnight, cutoffs, lib.devices)
+                G["pre"] = task.executor(_replay_before, hass, SELF, midnight, cutoffs, lib.devices, "".join(PHASES))
         except Exception as ex:
             log.warning("appliance replay of earlier today: %s" % ex)
     for k in G.get("pre", {}):
@@ -1453,7 +1510,9 @@ def _publish_lists():
     for e in log[-20:]:
         recent.append(time.strftime("%H:%M:%S", time.localtime(e[0])) + " · " + e[1] + " · " + e[2])
     recent.reverse()
-    unk = {"A": [], "B": [], "C": []}
+    unk = {}
+    for ph in PHASES:
+        unk[ph.upper()] = []
     for ph in G["ph"]:
         for u in G["ph"][ph].unknown:
             if u["p"] >= MIN_EVENT:
@@ -1466,7 +1525,7 @@ def _publish_lists():
         "unknown_now": unk, "metered": metered,
         "friendly_name": "Undiscovered devices", "icon": "mdi:magnify-scan", "unit_of_measurement": "found",
         "candidates": cands, "seen_once_or_twice": few, "devices": devs, "recent": recent,
-        "baseline": {"A": int(G["ph"]["a"].base or 0), "B": int(G["ph"]["b"].base or 0), "C": int(G["ph"]["c"].base or 0)}})
+        "baseline": _baselines()})
     G["labels"] = labels
     _set_options("input_select.appliance_candidate", ["(pick one)"] + labels)
     _publish_slots()
@@ -1687,14 +1746,25 @@ def appliance_detector_tick():
         _save()
 
 
+def _baselines():
+    out = {}
+    for ph in G["ph"]:
+        out[ph.upper()] = int(G["ph"][ph].base or 0)
+    return out
+
+
 def _publish_now():
-    unk = {"A": [], "B": [], "C": []}
+    unk = {}
+    for ph in PHASES:
+        unk[ph.upper()] = []
     for ph in G["ph"]:
         for u in G["ph"][ph].unknown:
             if u["p"] >= MIN_EVENT:
                 unk[ph.upper()].append({"w": int(u["p"]), "since": time.strftime("%H:%M", time.localtime(u["t0"])),
                                         "kind": kind(u["p"], u.get("q")) if u.get("q") is not None else ""})
-    n = len(unk["A"]) + len(unk["B"]) + len(unk["C"])
+    n = 0
+    for x in unk:
+        n += len(unk[x])
     bg = {}
     for ph in G["ph"]:
         bg[ph.upper()] = int(G["ph"][ph].base or 0)
@@ -1767,7 +1837,7 @@ def appliance_import(data=None):
     added = 0
     for it in items:
         ph = it.get("ph")
-        if ph not in ("a", "b", "c"):
+        if ph not in PHASES:
             continue
         pm = med(it["ps"])
         dm = max(10, med(it["ds"]))
@@ -1829,7 +1899,7 @@ METERED_NAMES = {
 
 
 @pyscript_compile
-def _scan_day(hass_obj, path, start_ts, end_ts, seeds, house, hph, metered, tzname):
+def _scan_day(hass_obj, path, start_ts, end_ts, seeds, house, hph, metered, tzname, vote_sign=-1, abs_plugs=("sensor.hot_water_power",)):
     """Replay one day of the whole-house unmetered load through the detector; return the unexplained on/off events
     with a phase vote from the grid meter's per-phase readings."""
     import datetime
@@ -1878,7 +1948,7 @@ def _scan_day(hass_obj, path, start_ts, end_ts, seeds, house, hph, metered, tzna
     for ph in hph:
         g = []
         for t, v in series(hph[ph]):
-            g.append((t, -v))   # grid meter: + is export; we want + = buying
+            g.append((t, vote_sign * v))   # we want + = buying
         grid[ph] = g
     seeds_h = {}
     for k in seeds:
@@ -1906,7 +1976,7 @@ def _scan_day(hass_obj, path, start_ts, end_ts, seeds, house, hph, metered, tzna
             while mptr[i] < len(ser) and ser[mptr[i]][0] <= t:
                 mval[i] = ser[mptr[i]][1]
                 mptr[i] += 1
-            tot -= abs(mval[i]) if mets[i][0] == "sensor.hot_water_power" else mval[i]
+            tot -= abs(mval[i]) if mets[i][0] in abs_plugs else mval[i]
         P.sample(t, tot, datetime.datetime.fromtimestamp(t, tz).hour)
         t += 5
 
@@ -2074,7 +2144,8 @@ def appliance_scan(days=7, phase="All"):
         while t < end:
             i += 1
             _scan_status("scanning day %d of %d" % (i, days), {"days": days, "phase": phase.upper()})
-            ev = task.executor(_scan_day, hass, SELF, t, min(t + 86400, end), lib.devices, HOUSE, HPH, METERED, tzname)
+            ev = task.executor(_scan_day, hass, SELF, t, min(t + 86400, end), lib.devices, VOTE_SIGN.get("house") or HOUSE, HPH, METERED, tzname,
+                               VOTE_SIGN["sign"], list(ABS_PLUGS))
             events = events + ev
             t += 86400
         _scan_status("grouping %d events" % len(events), {"days": days, "phase": phase.upper()})
@@ -2365,7 +2436,7 @@ def appliance_find_cancel():
 def appliance_add(name=None, phase=None, watts=None, seconds=None):
     """Add a device by hand."""
     ph = str(phase or "").lower()[:1]
-    if ph not in ("a", "b", "c") or not name or not watts:
+    if ph not in PHASES or not name or not watts:
         return
     _add_device(str(name).strip(), ph, float(watts), float(seconds) if seconds else None, None)
     _publish_lists()

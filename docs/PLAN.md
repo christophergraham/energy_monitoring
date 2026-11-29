@@ -18,52 +18,58 @@ Each phase ends with something that works on its own, and you can stop after any
 - [ ] **Device list:** for each device, its wattage, how long it runs, and whether it's plugged in or
   hard-wired.
 
-## Phase 1: Energy dashboard skeleton
+## Phase 1: Config and phase maths
 
-- [ ] Create `packages/energy_dashboard.yaml` adapted to your entities:
-  - `sensor.phase_x_load` (grid phase + share of solar/battery), with an integration to kWh.
-  - `sensor.phase_x_unmetered` = load − plugs on that phase.
-  - `sensor.phase_x_untracked` = unmetered − detected devices (template summing sensors with
-    `detected: true` and `phase: X`).
-  - Battery and inverter losses = grid + solar − battery − consumption, floored at 0, as its own device.
-- [ ] Energy dashboard: phases as top-level devices, with plugs and detected devices nested
-  (`included_in_stat`), and losses at the top level.
+- [ ] Copy `config/energy_monitoring.example.yaml` to `/config/energy_monitoring.yaml`, and fill in:
+  - your phases;
+  - your house and per-phase grid sensors, and their signs;
+  - each plug with its phase and kWh sensor.
+- [ ] Run `python tools/generate.py <config> -o packages/energy_dashboard.yaml`, copy it to
+  `/config/packages/`, and restart. You get:
+  - `sensor.phase_x_load` (grid phase + a share of solar/battery), plus kWh;
+  - `sensor.phase_x_unmetered` = load − plugs on that phase;
+  - `sensor.phase_x_untracked` = unmetered − detected devices (anything with `detected: true` and `phase: X`);
+  - battery & inverter losses = grid + solar − battery − house, as its own device.
+- [ ] Check that phase A + B + C ≈ house, in sun and at night. A wrong sign shows up straight away.
+- [ ] Energy dashboard: `python tools/setup_energy_dashboard.py <config> --apply`. This puts phases at the
+  top level, plugs and detected devices under their phase, and losses at the top level.
 - [ ] Check every hour: home total − (phases + losses) ≈ 0. Grey "untracked consumption" means a
   bookkeeping bug.
 
 ## Phase 2: Detector
 
-- [ ] Install pyscript (HACS). Copy `pyscript/appliance_detector.py`.
-- [ ] Edit `SRC`, `QSRC` (reactive power, optional), `METERED_NAMES`, `HOUSE`/`HPH` and `SEED_DEVICES`
-  for your home. Start with *no* seed devices, or only ones you've measured.
-- [ ] Add `packages/appliance_discovery.yaml` and the **Devices** view (`dashboards/lovelace-test.json`,
-  view `devices`):
+- [ ] Install pyscript (HACS) with *Allow all imports* and *hass as a global variable*. Copy
+  `pyscript/appliance_detector.py` to `/config/pyscript/`. It reads `/config/energy_monitoring.yaml`, so
+  there's nothing to edit in the code.
+- [ ] Add `packages/appliance_discovery.yaml` and the Devices view (`dashboards/devices_view.yaml`):
   - Now by phase.
   - Find a device (Start, switch it on and off, Stop, name it).
   - Check recent detections.
   - Discovered, not named yet.
   - History scan.
-- [ ] Walk the house with **Find a device**, one appliance at a time. Each one becomes a device and a
-  taught fingerprint.
-- [ ] For each device, choose its archetype if it isn't a plain fixed-level load (see LEARNINGS.md):
-  - `group` (look-alikes that overlap);
-  - `var` (variable power, e.g. microwave defrost: `appliance_set var_lo/var_hi`);
-  - compressor surge (names containing fridge or freezer);
-  - `burst` + `light` (garage door).
+- [ ] Walk the house with **Find a device**, one appliance at a time. Each one becomes a device and a taught
+  fingerprint.
+- [ ] Give special device types their settings with the `pyscript.appliance_set` service (see LEARNINGS.md):
+  - `group`: look-alikes that can run together;
+  - `var_lo`/`var_hi`: variable power, e.g. microwave defrost;
+  - `burst_lo`/`burst_hi` + `light_lo`/`light_hi`: garage door;
+  - compressor surge is automatic for names containing fridge or freezer.
 
 ## Phase 3: Test loop (repeat whenever detection is wrong)
 
 1. Note the time window where it went wrong and what really happened.
-2. `tools/replay/t3.py <engine> '<start>'` replays that window (5 s ticks).
-   `tools/replay/tp.py` replays every raw reading (short pulses).
-3. Change the engine and replay until the story is right.
-4. Run the regression (`t3.py ... reg`): device kWh and unknown kWh must not get worse elsewhere.
+2. Run `python tools/replay/story.py --phase b --start ... --end ...` to see every decision, short pulse and
+   fingerprint vote for that window, exactly as the live detector makes them.
+3. Change the engine (between the `ENGINE` markers) and replay until the story is right.
+4. `fetch_phases.py` for a few days, then `tools/replay/regression.py --old <previous version>`: device kWh
+   and unknown kWh must not get worse elsewhere.
 5. Deploy. Before reloading pyscript, check that no scan or find is running.
 
 ## Phase 4: History
 
-- [ ] `tools/backfill/fetch_phases.py`, then `replay34.py`, then `rewrite34.py dry`, then `go`, to
-  rewrite the last few days with the current detector.
+- [ ] Run `tools/backfill/fetch_phases.py --start ...`, then `replay.py`, then `rewrite.py` (dry run), then
+  `rewrite.py --apply`, to rewrite the last few days with the current detector. For days before the
+  per-phase sensors existed: `fetch_days.py` + `replay.py --house-from ...` (needs `vote_phase_power`).
 - [ ] Afterwards, check there are no negative hours and that grey stays under 0.3 kWh/h.
 
 ## Phase 5: Use it

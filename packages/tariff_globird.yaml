@@ -1,0 +1,14 @@
+# Example tariff: GloBird ZEROHERO prices for the Energy dashboard cost tracking (free 11am-2pm, 60.5c 4-11pm, 55c otherwise;
+# 2c feed-in 4-11pm). Replace with your own retailer's prices, or drop this file. bill_check.yaml is a GloBird-specific bill check.
+template:
+- sensor:
+  - name: GloBird import price
+    unique_id: globird_import_price
+    icon: mdi:currency-usd
+    unit_of_measurement: AUD/kWh
+    state: '{%- set h = now().hour -%} {{ 0.0 if 11 <= h < 14 else (0.605 if 16 <= h < 23 else 0.55) }}'
+  - name: GloBird export price
+    unique_id: globird_export_price
+    icon: mdi:currency-usd
+    unit_of_measurement: AUD/kWh
+    state: '{{ 0.02 if 16 <= now().hour < 23 else 0.0 }}'

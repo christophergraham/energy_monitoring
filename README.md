@@ -6,10 +6,17 @@ devices are **recognised from the per-phase readings**: kettle, toaster/air frye
 defrost), fridge cycles, garage door and so on. Anything left over shows as "untracked" per phase, not
 as one lump.
 
-It was built for one house (3-phase, Sigenergy battery, Huawei inverters, about 18 smart plugs, GloBird
-ZEROHERO tariff), but it's laid out so it can be reused. See **[docs/PLAN.md](docs/PLAN.md)** for how to
-adapt it, and **[skill/home-energy-nilm/SKILL.md](skill/home-energy-nilm/SKILL.md)** for a Claude skill
-that walks an assistant through the same build.
+It was built for one house (3-phase, Sigenergy battery, Huawei inverters, about 18 smart plugs), and one
+config file adapts it to yours: any number of phases, any meters fast enough (see
+**[docs/METERS.md](docs/METERS.md)**). **[docs/PLAN.md](docs/PLAN.md)** is the step-by-step plan,
+**[docs/LEARNINGS.md](docs/LEARNINGS.md)** explains why it works the way it does, and
+**[skill/home-energy-nilm/SKILL.md](skill/home-energy-nilm/SKILL.md)** is a Claude skill that walks an
+assistant through the same build.
+
+| The Devices page | The Energy dashboard |
+|---|---|
+| ![Devices page](docs/img/devices_page.png) | ![Energy dashboard](docs/img/energy_devices.png) |
+
 
 ## What it does
 
@@ -60,16 +67,62 @@ sequenceDiagram
 
 | Path | What it is |
 |---|---|
-| `pyscript/appliance_detector.py` | The detector: a pyscript app. The engine (between the `ENGINE START/END` markers) is plain Python and is also used offline by the tools. |
-| `packages/energy_dashboard.yaml` | Phase load, unmetered and untracked templates, plus the battery & inverter losses sensor and energy integrations |
-| `packages/appliance_discovery.yaml` | Helpers and scripts behind the Devices page (find, name, track, ignore, scan) |
-| `packages/grid_check.yaml` | Grid/meter cross-checks and the hot water power fallback from its phase |
-| `packages/bill_check.yaml` | Daily cost vs the retailer's bill (GloBird ZEROHERO, free-window cap): tariff-specific, adapt or drop |
-| `dashboards/devices_view.yaml` (+ `.json`) | The **Devices** dashboard view: Now by phase (with icons and pop-ups), Check recent detections, Find a device, Discovered devices, Scan history, Usage details. Built-in cards only. Paste it under `views:` in a dashboard's Raw configuration editor. |
-| `tools/` | Offline replay, test harness and history backfill scripts (see below) |
-| `examples/fingerprint_seed.example.json` | Example "taught" fingerprints (confirmed runs) |
-| `docs/LEARNINGS.md` | What worked, what didn't, and why. **Read this first.** |
-| `docs/PLAN.md` | Step-by-step plan for building this in another home |
+| `config/energy_monitoring.example.yaml` | **Start here.** Your meters, phases and plugs, in one file. |
+| `pyscript/appliance_detector.py` | The detector: a pyscript app. The engine (between `ENGINE START/END`) is plain Python, shared with the offline tools. |
+| `packages/energy_dashboard.yaml` | Phase load, unmetered and untracked, and battery & inverter losses (+ kWh sensors). **Generated** from the config by `tools/generate.py`. |
+| `packages/appliance_discovery.yaml` | Helpers and scripts behind the Devices page |
+| `packages/grid_check.yaml` | Example: cross-checking two grid meters, and estimating a plug's power from its phase when it drops out |
+| `packages/tariff_globird.yaml`, `bill_check.yaml` | Example tariff (GloBird ZEROHERO) and daily bill check. Replace with your retailer's, or drop them. |
+| `dashboards/devices_view.yaml` (+ `.json`) | The **Devices** view, using built-in cards only |
+| `tools/` | Generator, Energy-dashboard setup, replay/test and history backfill (see below) |
+| `examples/library.example.json` | Example device library: device types and taught fingerprints |
+| `docs/` | `PLAN.md` (step-by-step), `METERS.md` (hardware), `LEARNINGS.md` (what worked and why) |
+| `CHANGELOG.md` | How the detector evolved, and which real mistake each step fixed |
+
+## Install
+
+**You need:** Home Assistant 2024.8 or newer, [HACS](https://hacs.xyz), a per-phase (or, on a single-phase
+supply, whole-house) power reading that updates every 5 s or faster, and ideally some smart plugs. See
+[docs/METERS.md](docs/METERS.md).
+
+1. **pyscript:** HACS → install *Pyscript* → Settings → Devices & services → Add integration → *Pyscript*.
+   Tick **Allow all imports** and **Access hass as a global variable** (the detector uses both: the history
+   scan reads the recorder directly).
+2. **Config:** copy `config/energy_monitoring.example.yaml` to `/config/energy_monitoring.yaml` and describe
+   your meters and plugs (entity ids, phase of each plug, signs). Every key is explained in the file.
+3. **Phase maths:** on your computer, run `pip install -r tools/requirements.txt`, then
+   `python tools/generate.py /path/to/energy_monitoring.yaml -o packages/energy_dashboard.yaml`.
+   Make sure packages are enabled in `configuration.yaml` (`homeassistant: packages: !include_dir_named packages`),
+   then copy `packages/energy_dashboard.yaml` and `packages/appliance_discovery.yaml` to `/config/packages/`.
+4. **Detector:** copy `pyscript/appliance_detector.py` to `/config/pyscript/`. Restart Home Assistant once for the
+   packages. After that, pyscript reloads by itself when the file changes.
+   Check: `sensor.phase_a_load` etc. add up to your house use, and `sensor.appliance_unknown_now` updates every
+   5 s. If the config can't be read, the log says so.
+5. **Devices page:** open a dashboard → Edit → ⋮ → Raw configuration editor, and add the view from
+   `dashboards/devices_view.yaml` under `views:`.
+6. **Energy dashboard:** wait an hour for the first statistics, then run
+   `python tools/setup_energy_dashboard.py config.yaml` to see the layout it proposes, and add `--apply` to
+   save it. See below.
+7. **Teach it:** on the Devices page, use **Find a device** for each appliance (Start, switch it on and
+   off, Stop, name it). Then answer **Check recent detections** now and then.
+
+## Energy dashboard layout
+
+Getting the nesting right is what makes the numbers add up:
+
+```
+Phase A                     ← sensor.phase_a_load_energy (top level)
+├─ each plug on phase A     ← included_in_stat: sensor.phase_a_load_energy
+├─ each detected device on A← sensor.<device>_energy, nested the same way
+└─ (HA shows "Phase A (untracked)" itself = phase A minus everything under it)
+Phase B, Phase C …
+Battery & inverter losses   ← top level: losses aren't a circuit
+```
+
+Grid, solar and battery go in the Energy dashboard's normal *Electricity grid*, *Solar panels* and
+*Home battery storage* sections. Don't also add a separate "other" or "untracked" device: it gets counted
+twice. If grey "untracked consumption" appears, home use ≠ phases + losses: check signs and units, and see
+LEARNINGS.md about backfilled statistics.
 
 ## How it works (short version)
 
@@ -82,23 +135,39 @@ sequenceDiagram
 3. **Publishing.** Each device gets `sensor.<device>_power` and `_energy`, which are added to the Energy dashboard nested under its phase. Untracked per phase is what's left.
 4. **Tools.** Replay any period through the same engine to test changes, then rewrite the Energy statistics for the last few days with the corrected breakdown (`recorder/import_statistics` + `adjust_sum_statistics`).
 
-## Using the tools
+## Tools
 
 ```bash
+pip install -r tools/requirements.txt
 export HA_URL=http://homeassistant.local:8123
-export HA_TOKEN=...            # long-lived token: never commit it
-pip install pandas websocket-client
-python tools/backfill/fetch_phases.py          # pull per-phase history into data/
-python tools/backfill/replay34.py              # replay through pyscript/appliance_detector.py
-python tools/backfill/rewrite34.py dry         # show old vs new kWh per device/day
-python tools/backfill/rewrite34.py go          # write it into the Energy statistics
+export HA_TOKEN=...                 # long-lived access token (profile → Security). Never commit it.
+export EM_CONFIG=/path/to/energy_monitoring.yaml
+# copy /config/appliance_library.json to data/library.json so the tools know your devices
+
+python tools/generate.py $EM_CONFIG -o packages/energy_dashboard.yaml     # phase maths package
+python tools/setup_energy_dashboard.py $EM_CONFIG [--apply]               # Energy dashboard layout
+
+# something was detected wrong at 12:40 on phase B? see exactly what the detector decides:
+python tools/replay/story.py --phase b --start "2026-11-29 12:25" --end "2026-11-29 13:10"
+
+# before deploying a detector change: same data, old vs new engine
+python tools/backfill/fetch_phases.py --start "2026-11-27 00:00"
+python tools/replay/regression.py --old old_appliance_detector.py
+
+# rewrite the last few days of Energy history with the current detector
+python tools/backfill/replay.py
+python tools/backfill/rewrite.py              # dry run: old vs new kWh per device per day
+python tools/backfill/rewrite.py --apply
 ```
 
-`data/` holds your library export (`data/library.json` = `/config/appliance_library.json`) and the
-fetched history. It is git-ignored.
+`data/` (git-ignored) holds your library copy and fetched history; see `data/README.md`.
 
 ## Secrets
 
-Nothing secret is in this repo: tokens, `secrets.yaml`, `service_account.json`, the Google Sheet id and
-the remote URL have been removed or replaced with environment variables or `!secret`. Keep it that way
-(see `.gitignore`).
+Nothing secret is in this repo: no tokens, `secrets.yaml`, service-account files, sheet ids or remote URLs.
+The tools read `HA_URL` and `HA_TOKEN` from the environment. `.gitignore` keeps `data/`, tokens and
+credentials out of git.
+
+## Licence
+
+MIT (see LICENSE).

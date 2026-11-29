@@ -7,7 +7,8 @@ service_account.json
 *credentials*.json
 
 # local data / history pulls
-data/
+data/*
+!data/README.md
 *.pkl
 *.csv
 appliance_library.json

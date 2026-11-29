@@ -29,7 +29,9 @@ Reference implementation: this repo (`pyscript/appliance_detector.py`, `packages
    - supply phases;
    - which plug and circuit is on which phase (verify by switching a known load);
    - tariff and its cheap or free windows.
-2. **Phase maths** (`energy_dashboard.yaml`):
+2. **Config + phase maths:** describe meters and plugs in `/config/energy_monitoring.yaml` (from
+   `config/energy_monitoring.example.yaml`), then generate `packages/energy_dashboard.yaml` with
+   `tools/generate.py`. It provides:
    - load per phase;
    - unmetered = load − plugs;
    - untracked = unmetered − detected devices (dynamic template on `detected: true` and `phase`);
@@ -49,13 +51,14 @@ Reference implementation: this repo (`pyscript/appliance_detector.py`, `packages
 4. **Teach:** use Find a device for each appliance, and seed fingerprints only from runs the user
    confirmed.
 5. **Test loop:** for every reported mistake:
-   1. Replay the exact window offline (`tools/replay`).
+   1. Replay the exact window offline (`tools/replay/story.py`).
    2. Fix the engine.
-   3. Re-run the regression.
+   3. Re-run the regression (`tools/replay/regression.py`).
    4. Deploy.
    5. Watch it live while the user switches the device.
-6. **History:** fetch per-phase history, replay it, rewrite device and untracked energy statistics
-   (dry run first), then verify there are no negative hours and grey stays small.
+6. **History:** `tools/backfill/fetch_phases.py`, `replay.py`, `rewrite.py` (dry run), `rewrite.py --apply`,
+   then verify there are no negative hours and grey stays small. Set up the Energy dashboard with
+   `tools/setup_energy_dashboard.py`.
 7. **Value:** load shifting into cheap windows, always-on hunting, a weekly report, alerts.
 
 ## Pitfalls (see LEARNINGS.md)
