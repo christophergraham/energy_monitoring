@@ -6,6 +6,8 @@ devices are **recognised from the per-phase readings**: kettle, toaster/air frye
 defrost), fridge cycles, garage door and so on. Anything left over shows as "untracked" per phase, not
 as one lump.
 
+**➜ New here? [Build your own with Claude](docs/BUILD_WITH_CLAUDE.md): connect Claude to your Home Assistant, add the skill, and follow the plan. No coding needed.**
+
 It was built for one house (3-phase, Sigenergy battery, Huawei inverters, about 18 smart plugs), and one
 config file adapts it to yours: any number of phases, any meters fast enough (see
 **[docs/METERS.md](docs/METERS.md)**). **[docs/PLAN.md](docs/PLAN.md)** is the step-by-step plan,
@@ -76,10 +78,13 @@ sequenceDiagram
 | `dashboards/devices_view.yaml` (+ `.json`) | The **Devices** view, using built-in cards only |
 | `tools/` | Generator, Energy-dashboard setup, replay/test and history backfill (see below) |
 | `examples/library.example.json` | Example device library: device types and taught fingerprints |
-| `docs/` | `PLAN.md` (step-by-step), `METERS.md` (hardware), `LEARNINGS.md` (what worked and why) |
+| `docs/` | `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `LEARNINGS.md` (what worked and why) |
 | `CHANGELOG.md` | How the detector evolved, and which real mistake each step fixed |
 
 ## Install
+
+The easiest way is to let Claude do it: see [docs/BUILD_WITH_CLAUDE.md](docs/BUILD_WITH_CLAUDE.md). To do it by hand:
+
 
 **You need:** Home Assistant 2024.8 or newer, [HACS](https://hacs.xyz), a per-phase (or, on a single-phase
 supply, whole-house) power reading that updates every 5 s or faster, and ideally some smart plugs. See

@@ -1,6 +1,6 @@
 ---
 name: home-energy-nilm
-description: Build or improve per-device energy detection (NILM) and an accurate Energy dashboard in Home Assistant from existing battery/inverter meters and smart plugs: phase load maths, a pyscript detector, a Devices page, testing by replay, and history backfill.
+description: Build or improve per-device energy detection and an accurate Energy dashboard in Home Assistant from battery/inverter meters and smart plugs.
 ---
 
 # Home energy device detection in Home Assistant
@@ -11,6 +11,13 @@ without buying a whole-house monitor, or when an existing setup misattributes de
 
 Reference implementation: this repo (`pyscript/appliance_detector.py`, `packages/energy_dashboard.yaml`,
 `packages/appliance_discovery.yaml`, `tools/`). Read `docs/LEARNINGS.md` before changing detection logic.
+
+## Setup (once)
+
+Follow docs/BUILD_WITH_CLAUDE.md:
+- The HA config share (Samba add-on) and a working folder are connected in Claude.
+- A long-lived token is in `token.txt` in the working folder. Read it from the file and never print it.
+- Reach HA from the user's computer at `http://homeassistant.local:8123`, using the REST and websocket APIs.
 
 ## Ground rules
 

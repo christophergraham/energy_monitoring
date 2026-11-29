@@ -1,5 +1,7 @@
 # Plan: building per-device energy monitoring in another home
 
+Building it with Claude? Do the setup in [BUILD_WITH_CLAUDE.md](BUILD_WITH_CLAUDE.md) first; it shows what to say at each phase below.
+
 Each phase ends with something that works on its own, and you can stop after any phase.
 
 ## Phase 0: Inventory (about 1 hour)
