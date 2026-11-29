@@ -11,6 +11,51 @@ ZEROHERO tariff), but it's laid out so it can be reused. See **[docs/PLAN.md](do
 adapt it, and **[skill/home-energy-nilm/SKILL.md](skill/home-energy-nilm/SKILL.md)** for a Claude skill
 that walks an assistant through the same build.
 
+## What it does
+
+```mermaid
+flowchart TB
+  M["<b>1 · Meters you already have</b><br/>battery/inverter grid meter per phase (2–5 s) ·<br/>house consumption · solar & battery · smart plugs"]
+  P["<b>2 · Phase maths</b> (energy_dashboard.yaml)<br/>phase load = grid phase + (house − Σgrid)/3<br/>phase unmetered = load − plugs on that phase<br/>battery & inverter losses = grid + solar − battery − house"]
+  D["<b>3 · Detector</b> (pyscript/appliance_detector.py)<br/>5 s step detection + fast path for short pulses & bursts<br/>sequence decoder: top-10 explanations, everything must add up<br/>device profiles: fixed · group · thermostat rhythm · variable ·<br/>compressor surge · burst+light · pulse"]
+  F["<b>Fingerprint vote</b> (kNN)<br/>power step · reactive · hour · run length"]
+  H["<b>4 · Home Assistant</b><br/>sensor.&lt;device&gt;_power / _energy<br/>phase X untracked = unmetered − detected"]
+  E["<b>Energy dashboard</b><br/>plugs + detected devices nested under each phase,<br/>untracked per phase, losses on top"]
+  G["<b>Devices page</b><br/>Now by phase · Find a device ·<br/>Check recent detections · Scan history"]
+  U(("You"))
+  T["<b>tools/</b> replay & backfill<br/>test changes on real data,<br/>rewrite past days' kWh"]
+
+  M --> P --> D --> H
+  F <--> D
+  H --> E
+  H --> G
+  G -- "name · confirm · correct" --> U
+  U -- "taught fingerprints" --> F
+  T -. "same engine, offline" .-> D
+  T -. "corrected history" .-> E
+```
+
+### A run, step by step
+
+```mermaid
+sequenceDiagram
+  participant M as Phase reading
+  participant D as Detector
+  participant F as Fingerprints
+  participant H as Home Assistant
+  participant U as You
+  M->>D: +1,780 W step on phase B
+  D->>D: branch: air fryer on? microwave? unknown? two devices?
+  D->>F: who does this look like?
+  F-->>D: air fryer 92%, microwave 6%
+  D->>H: Toaster & air fryer = 1,780 W (best explanation)
+  M->>D: −1,780 W after 38 s (fits its usual 40 s rhythm)
+  D->>H: off · run fingerprinted · kWh added
+  D->>H: unsure runs listed in "Check recent detections"
+  U->>H: tap "It was the microwave"
+  H->>F: new taught example → better next time
+```
+
 ## What's here
 
 | Path | What it is |
