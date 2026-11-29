@@ -1,0 +1,202 @@
+[
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1725,
+  "dq": null,
+  "hour": 12,
+  "dur": 40,
+  "src": "user",
+  "t": 1795916260.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1719,
+  "dq": null,
+  "hour": 12,
+  "dur": 40,
+  "src": "user",
+  "t": 1795916550.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1731,
+  "dq": null,
+  "hour": 12,
+  "dur": 45,
+  "src": "user",
+  "t": 1795916645.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1741,
+  "dq": null,
+  "hour": 12,
+  "dur": 40,
+  "src": "user",
+  "t": 1795916750.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1739,
+  "dq": null,
+  "hour": 12,
+  "dur": 40,
+  "src": "user",
+  "t": 1795916850.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1777,
+  "dq": null,
+  "hour": 12,
+  "dur": 35,
+  "src": "user",
+  "t": 1795916950.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1756,
+  "dq": null,
+  "hour": 12,
+  "dur": 40,
+  "src": "user",
+  "t": 1795917050.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1724,
+  "dq": null,
+  "hour": 12,
+  "dur": 35,
+  "src": "user",
+  "t": 1795917150.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1805,
+  "dq": null,
+  "hour": 12,
+  "dur": 35,
+  "src": "user",
+  "t": 1795917250.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1792,
+  "dq": null,
+  "hour": 12,
+  "dur": 30,
+  "src": "user",
+  "t": 1795917450.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1806,
+  "dq": null,
+  "hour": 13,
+  "dur": 35,
+  "src": "user",
+  "t": 1795917690.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 1747,
+  "dq": null,
+  "hour": 13,
+  "dur": 35,
+  "src": "user",
+  "t": 1795917890.0
+ },
+ {
+  "dev": "toaster",
+  "ph": "b",
+  "dp": 920,
+  "dq": null,
+  "hour": 12,
+  "dur": 420,
+  "src": "user",
+  "t": 1795915960.0
+ },
+ {
+  "dev": "microwave",
+  "ph": "b",
+  "dp": 1500,
+  "dq": null,
+  "hour": 13,
+  "dur": 15,
+  "src": "user",
+  "t": 1795917736.0
+ },
+ {
+  "dev": "microwave",
+  "ph": "b",
+  "dp": 1450,
+  "dq": null,
+  "hour": 13,
+  "dur": 3,
+  "src": "user",
+  "t": 1795918395.0
+ },
+ {
+  "dev": "microwave",
+  "ph": "b",
+  "dp": 550,
+  "dq": null,
+  "hour": 13,
+  "dur": 3,
+  "src": "user",
+  "t": 1795918414.0
+ },
+ {
+  "dev": "microwave",
+  "ph": "b",
+  "dp": 560,
+  "dq": null,
+  "hour": 13,
+  "dur": 7,
+  "src": "user",
+  "t": 1795918434.0
+ },
+ {
+  "dev": "microwave",
+  "ph": "b",
+  "dp": 1300,
+  "dq": null,
+  "hour": 13,
+  "dur": 3,
+  "src": "user",
+  "t": 1795918619.0
+ },
+ {
+  "dev": "kettle",
+  "ph": "c",
+  "dp": 2181,
+  "dq": null,
+  "hour": 18,
+  "dur": 170,
+  "src": "user",
+  "t": 1795851160.0
+ },
+ {
+  "dev": "kettle",
+  "ph": "c",
+  "dp": 2302,
+  "dq": null,
+  "hour": 8,
+  "dur": 150,
+  "src": "user",
+  "t": 1795901160.0
+ }
+]

@@ -1,0 +1,999 @@
+{
+ "views": [
+  {
+   "title": "Devices",
+   "path": "devices",
+   "icon": "mdi:chef-hat",
+   "type": "sections",
+   "max_columns": 3,
+   "sections": [
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Now, by phase",
+       "icon": "mdi:sine-wave"
+      },
+      {
+       "type": "markdown",
+       "content": "{%- set S = 'sensor.appliance_candidates' -%}\n{%- set since = (now() - timedelta(hours=24)).isoformat() -%}\n{%- set IC = {\"aircon upstairs\": \"mdi:air-conditioner\", \"aircon downstairs\": \"mdi:air-conditioner\", \"downstairs fridge\": \"mdi:fridge-outline\", \"fridge\": \"mdi:fridge\", \"outdoor fridge\": \"mdi:fridge-variant\", \"freezer\": \"mdi:fridge-industrial\", \"pool chlorinator\": \"mdi:pool\", \"pool heat pump\": \"mdi:heat-pump\", \"pool robot\": \"mdi:robot-vacuum\", \"pool solar\": \"mdi:solar-power\", \"tesla\": \"mdi:car-electric\", \"tv downstairs\": \"mdi:television\", \"tv upstairs\": \"mdi:television\", \"coffee machine\": \"mdi:coffee-maker\", \"desk\": \"mdi:desk\", \"office\": \"mdi:desk\", \"air fryer\": \"mdi:pot-steam\", \"toaster & air fryer\": \"mdi:toaster\", \"dryer\": \"mdi:tumble-dryer\", \"dishwasher\": \"mdi:dishwasher\", \"dryer 2\": \"mdi:tumble-dryer\", \"heat lamp\": \"mdi:heat-wave\", \"hot water dispenser\": \"mdi:kettle-steam\", \"juicer\": \"mdi:fruit-citrus\", \"laundry pump\": \"mdi:pump\", \"microwave\": \"mdi:microwave\", \"toaster\": \"mdi:toaster\", \"towel heater\": \"mdi:radiator\", \"washing machine\": \"mdi:washing-machine\", \"hot water\": \"mdi:water-boiler\", \"iron\": \"mdi:iron\", \"kettle\": \"mdi:kettle\", \"garage door\": \"mdi:garage-variant\", \"oven\": \"mdi:stove\", \"sonos\": \"mdi:speaker\"} -%}\n{%- set rows = namespace(l=[]) -%}\n{%- for m in state_attr(S, 'metered') or [] if m.phase == 'A' -%}\n  {%- set rows.l = rows.l + [{'n': m.name, 'w': (states(m.entity) | float(0) | abs) | round(0) | int, 't': 'plug', 'e': m.entity}] -%}\n{%- endfor -%}\n{%- for e in states.sensor | selectattr('attributes.detected', 'defined') | selectattr('attributes.detected', 'eq', true)\n       | selectattr('attributes.phase', 'eq', 'A') -%}\n  {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id}] -%}\n{%- endfor -%}\n{%- set unk = (state_attr('sensor.appliance_unknown_now', 'loads') or {}).get('A', []) -%}\n{%- set uk = namespace(t=0) -%}\n{%- for u in unk -%}\n  {%- set rows.l = rows.l + [{'n': 'Unknown' ~ (' (' ~ u.kind ~ ')' if u.kind else '') ~ ', on since ' ~ u.since, 'w': u.w, 't': 'unknown', 'e': 'sensor.phase_a_unmetered'}] -%}\n  {%- set uk.t = uk.t + u.w -%}\n{%- endfor -%}\n{%- set bgs = (state_attr('sensor.appliance_unknown_now', 'background') or {}).get('A') -%}\n{%- set bg = (bgs | int(0)) if bgs is not none else 0 -%}\n\n### Phase A \u00b7 {{ states('sensor.phase_a_load') | float(0) | round(0) | int }} W\n| | Device | Now |\n|:-:|:--|--:|\n{%- for r in (rows.l | sort(attribute='n', case_sensitive=false)) + [{'n': ('Background (always-on, unsorted)' if bgs is not none else '\u26a0 Detector not running'), 'w': bg, 't': 'other', 'e': 'sensor.phase_a_untracked'}] %}\n| <ha-icon icon=\"{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}\"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |\n{%- endfor %}",
+       "grid_options": {
+        "columns": "full"
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "markdown",
+       "content": "{%- set S = 'sensor.appliance_candidates' -%}\n{%- set since = (now() - timedelta(hours=24)).isoformat() -%}\n{%- set IC = {\"aircon upstairs\": \"mdi:air-conditioner\", \"aircon downstairs\": \"mdi:air-conditioner\", \"downstairs fridge\": \"mdi:fridge-outline\", \"fridge\": \"mdi:fridge\", \"outdoor fridge\": \"mdi:fridge-variant\", \"freezer\": \"mdi:fridge-industrial\", \"pool chlorinator\": \"mdi:pool\", \"pool heat pump\": \"mdi:heat-pump\", \"pool robot\": \"mdi:robot-vacuum\", \"pool solar\": \"mdi:solar-power\", \"tesla\": \"mdi:car-electric\", \"tv downstairs\": \"mdi:television\", \"tv upstairs\": \"mdi:television\", \"coffee machine\": \"mdi:coffee-maker\", \"desk\": \"mdi:desk\", \"office\": \"mdi:desk\", \"air fryer\": \"mdi:pot-steam\", \"toaster & air fryer\": \"mdi:toaster\", \"dryer\": \"mdi:tumble-dryer\", \"dishwasher\": \"mdi:dishwasher\", \"dryer 2\": \"mdi:tumble-dryer\", \"heat lamp\": \"mdi:heat-wave\", \"hot water dispenser\": \"mdi:kettle-steam\", \"juicer\": \"mdi:fruit-citrus\", \"laundry pump\": \"mdi:pump\", \"microwave\": \"mdi:microwave\", \"toaster\": \"mdi:toaster\", \"towel heater\": \"mdi:radiator\", \"washing machine\": \"mdi:washing-machine\", \"hot water\": \"mdi:water-boiler\", \"iron\": \"mdi:iron\", \"kettle\": \"mdi:kettle\", \"garage door\": \"mdi:garage-variant\", \"oven\": \"mdi:stove\", \"sonos\": \"mdi:speaker\"} -%}\n{%- set rows = namespace(l=[]) -%}\n{%- for m in state_attr(S, 'metered') or [] if m.phase == 'B' -%}\n  {%- set rows.l = rows.l + [{'n': m.name, 'w': (states(m.entity) | float(0) | abs) | round(0) | int, 't': 'plug', 'e': m.entity}] -%}\n{%- endfor -%}\n{%- for e in states.sensor | selectattr('attributes.detected', 'defined') | selectattr('attributes.detected', 'eq', true)\n       | selectattr('attributes.phase', 'eq', 'B') -%}\n  {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id}] -%}\n{%- endfor -%}\n{%- set unk = (state_attr('sensor.appliance_unknown_now', 'loads') or {}).get('B', []) -%}\n{%- set uk = namespace(t=0) -%}\n{%- for u in unk -%}\n  {%- set rows.l = rows.l + [{'n': 'Unknown' ~ (' (' ~ u.kind ~ ')' if u.kind else '') ~ ', on since ' ~ u.since, 'w': u.w, 't': 'unknown', 'e': 'sensor.phase_b_unmetered'}] -%}\n  {%- set uk.t = uk.t + u.w -%}\n{%- endfor -%}\n{%- set bgs = (state_attr('sensor.appliance_unknown_now', 'background') or {}).get('B') -%}\n{%- set bg = (bgs | int(0)) if bgs is not none else 0 -%}\n\n### Phase B \u00b7 {{ states('sensor.phase_b_load') | float(0) | round(0) | int }} W\n| | Device | Now |\n|:-:|:--|--:|\n{%- for r in (rows.l | sort(attribute='n', case_sensitive=false)) + [{'n': ('Background (always-on, unsorted)' if bgs is not none else '\u26a0 Detector not running'), 'w': bg, 't': 'other', 'e': 'sensor.phase_b_untracked'}] %}\n| <ha-icon icon=\"{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}\"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |\n{%- endfor %}",
+       "grid_options": {
+        "columns": "full"
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "markdown",
+       "content": "{%- set S = 'sensor.appliance_candidates' -%}\n{%- set since = (now() - timedelta(hours=24)).isoformat() -%}\n{%- set IC = {\"aircon upstairs\": \"mdi:air-conditioner\", \"aircon downstairs\": \"mdi:air-conditioner\", \"downstairs fridge\": \"mdi:fridge-outline\", \"fridge\": \"mdi:fridge\", \"outdoor fridge\": \"mdi:fridge-variant\", \"freezer\": \"mdi:fridge-industrial\", \"pool chlorinator\": \"mdi:pool\", \"pool heat pump\": \"mdi:heat-pump\", \"pool robot\": \"mdi:robot-vacuum\", \"pool solar\": \"mdi:solar-power\", \"tesla\": \"mdi:car-electric\", \"tv downstairs\": \"mdi:television\", \"tv upstairs\": \"mdi:television\", \"coffee machine\": \"mdi:coffee-maker\", \"desk\": \"mdi:desk\", \"office\": \"mdi:desk\", \"air fryer\": \"mdi:pot-steam\", \"toaster & air fryer\": \"mdi:toaster\", \"dryer\": \"mdi:tumble-dryer\", \"dishwasher\": \"mdi:dishwasher\", \"dryer 2\": \"mdi:tumble-dryer\", \"heat lamp\": \"mdi:heat-wave\", \"hot water dispenser\": \"mdi:kettle-steam\", \"juicer\": \"mdi:fruit-citrus\", \"laundry pump\": \"mdi:pump\", \"microwave\": \"mdi:microwave\", \"toaster\": \"mdi:toaster\", \"towel heater\": \"mdi:radiator\", \"washing machine\": \"mdi:washing-machine\", \"hot water\": \"mdi:water-boiler\", \"iron\": \"mdi:iron\", \"kettle\": \"mdi:kettle\", \"garage door\": \"mdi:garage-variant\", \"oven\": \"mdi:stove\", \"sonos\": \"mdi:speaker\"} -%}\n{%- set rows = namespace(l=[]) -%}\n{%- for m in state_attr(S, 'metered') or [] if m.phase == 'C' -%}\n  {%- set rows.l = rows.l + [{'n': m.name, 'w': (states(m.entity) | float(0) | abs) | round(0) | int, 't': 'plug', 'e': m.entity}] -%}\n{%- endfor -%}\n{%- for e in states.sensor | selectattr('attributes.detected', 'defined') | selectattr('attributes.detected', 'eq', true)\n       | selectattr('attributes.phase', 'eq', 'C') -%}\n  {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id}] -%}\n{%- endfor -%}\n{%- set unk = (state_attr('sensor.appliance_unknown_now', 'loads') or {}).get('C', []) -%}\n{%- set uk = namespace(t=0) -%}\n{%- for u in unk -%}\n  {%- set rows.l = rows.l + [{'n': 'Unknown' ~ (' (' ~ u.kind ~ ')' if u.kind else '') ~ ', on since ' ~ u.since, 'w': u.w, 't': 'unknown', 'e': 'sensor.phase_c_unmetered'}] -%}\n  {%- set uk.t = uk.t + u.w -%}\n{%- endfor -%}\n{%- set bgs = (state_attr('sensor.appliance_unknown_now', 'background') or {}).get('C') -%}\n{%- set bg = (bgs | int(0)) if bgs is not none else 0 -%}\n\n### Phase C \u00b7 {{ states('sensor.phase_c_load') | float(0) | round(0) | int }} W\n| | Device | Now |\n|:-:|:--|--:|\n{%- for r in (rows.l | sort(attribute='n', case_sensitive=false)) + [{'n': ('Background (always-on, unsorted)' if bgs is not none else '\u26a0 Detector not running'), 'w': bg, 't': 'other', 'e': 'sensor.phase_c_untracked'}] %}\n| <ha-icon icon=\"{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}\"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |\n{%- endfor %}",
+       "grid_options": {
+        "columns": "full"
+       }
+      },
+      {
+       "type": "markdown",
+       "content": "Devices without *(detected)* are measured by their own plug; *(detected)* ones are recognised from the phase readings. \u2754 = something switched on that isn't recognised yet. Background is the always-on load left over on that phase. Tap a name for its graph; \"Show more\" in the pop-up opens the full history.",
+       "grid_options": {
+        "columns": "full"
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Check recent detections",
+       "icon": "mdi:check-decagram-outline"
+      },
+      {
+       "type": "markdown",
+       "content": "Runs I wasn't sure about, or couldn't name. Tap one, then tell me what it was \u2014 every answer becomes a fingerprint the detector learns from."
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_1",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_pick",
+        "data": {
+         "slot": 1
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_1",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_2",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_pick",
+        "data": {
+         "slot": 2
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_2",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_3",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_pick",
+        "data": {
+         "slot": 3
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_3",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_4",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_pick",
+        "data": {
+         "slot": 4
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_4",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_5",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_pick",
+        "data": {
+         "slot": 5
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_5",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_6",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_pick",
+        "data": {
+         "slot": 6
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_6",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_7",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_pick",
+        "data": {
+         "slot": 7
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_7",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_8",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_pick",
+        "data": {
+         "slot": 8
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_8",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "markdown",
+       "content": "Nothing to check right now \u2705",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review",
+         "state": "0"
+        }
+       ]
+      },
+      {
+       "type": "markdown",
+       "content": "**{{ state_attr('sensor.appliance_review_sel','label') }}**\n\nWhat was it?",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_sel",
+         "state": "selected"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_choice_1",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_answer",
+        "data": {
+         "choice": 1
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_sel",
+         "state": "selected"
+        },
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_choice_1",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_choice_2",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_answer",
+        "data": {
+         "choice": 2
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_sel",
+         "state": "selected"
+        },
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_choice_2",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_choice_3",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_answer",
+        "data": {
+         "choice": 3
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_sel",
+         "state": "selected"
+        },
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_choice_3",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "entities",
+       "grid_options": {
+        "columns": "full"
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_sel",
+         "state": "selected"
+        }
+       ],
+       "entities": [
+        {
+         "entity": "input_select.appliance_device",
+         "name": "Something else"
+        },
+        {
+         "entity": "input_text.appliance_name",
+         "name": "\u2026or a new device called"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_sel",
+       "name": "Use that",
+       "icon": "mdi:content-save",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": 6
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_other"
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_sel",
+         "state": "selected"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_review_sel",
+       "name": "Not sure \u2014 skip",
+       "icon": "mdi:debug-step-over",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": 6
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_review_skip"
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_review_sel",
+         "state": "selected"
+        }
+       ]
+      },
+      {
+       "type": "markdown",
+       "content": "#### How sure am I\n| Device | Phase | Sure | Taught | Learned |\n|:--|:-:|--:|--:|--:|\n{%- for d in (state_attr('sensor.appliance_review','devices') or []) | sort(attribute='name') %}\n| {{ d.name }} | {{ d.phase }} | {{ (d.confidence ~ '%') if d.confidence is not none else '\u2013' }} | {{ d.taught }} | {{ d.learned }} |\n{%- endfor %}\n\n*Sure* = how well its recent runs matched its fingerprints. *Taught* = runs you named; *Learned* = runs it was confident about by itself."
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Find a device",
+       "icon": "mdi:target"
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_find",
+       "name": "Start",
+       "icon": "mdi:play",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_find_start"
+       },
+       "grid_options": {
+        "columns": 6
+       }
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_find",
+       "name": "Stop",
+       "icon": "mdi:stop",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_find_stop"
+       },
+       "grid_options": {
+        "columns": 6
+       }
+      },
+      {
+       "type": "markdown",
+       "content": "{%- set s = 'sensor.appliance_find' -%}\n{%- set st = states(s) -%}\n{%- if st in ['unknown', 'unavailable', 'idle'] -%}\nPress **Start**, switch the mystery device **on** (and off again if you can), then press **Stop**. Keep other things steady while it listens.\n{%- else -%}\n{{ {'listening': '\ud83d\udc42 ', 'found': '\u2705 ', 'saved': '\ud83d\udcbe ', 'known': '\u2139\ufe0f ', 'nothing': '\u26a0\ufe0f '}.get(st, '') }}{{ state_attr(s, 'message') }}\n{%- endif -%}",
+       "grid_options": {
+        "columns": "full"
+       }
+      },
+      {
+       "type": "entities",
+       "grid_options": {
+        "columns": "full"
+       },
+       "entities": [
+        {
+         "entity": "input_text.appliance_name",
+         "name": "Name"
+        }
+       ],
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_find",
+         "state": "found"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "script.appliance_find_save",
+       "name": "Save device",
+       "icon": "mdi:content-save",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "script.appliance_find_save"
+       },
+       "grid_options": {
+        "columns": "full"
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_find",
+         "state": "found"
+        }
+       ]
+      },
+      {
+       "type": "heading",
+       "heading": "Tracked devices",
+       "icon": "mdi:chef-hat"
+      },
+      {
+       "type": "markdown",
+       "content": "{%- set d = state_attr('sensor.appliance_candidates', 'devices') or [] -%}\n| Device | Ph | Draw | Type | Today (kWh) |\n|:--|:-:|--:|:--|--:|\n{%- for x in d if not x.hidden %}\n| {{ '\ud83d\udfe2 ' if x.running else '' }}{{ x.name }} | {{ x.phase }} | {{ x.levels }} | {{ x.kind }} | {{ x.uses_today }}\u00d7 {{ '%.2f' | format(x.kwh_today) }} |\n{%- endfor %}\n{%- set h = d | selectattr('hidden') | list -%}\n{%- if h | count > 0 %}\n\n_Ignored: {{ h | map(attribute='name') | join(', ') }}_\n{%- endif -%}",
+       "grid_options": {
+        "columns": "full"
+       }
+      },
+      {
+       "type": "entities",
+       "grid_options": {
+        "columns": "full"
+       },
+       "entities": [
+        {
+         "entity": "input_select.appliance_device",
+         "name": "Device"
+        },
+        {
+         "entity": "input_text.appliance_name",
+         "name": "New name"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "script.appliance_rename",
+       "name": "Rename",
+       "icon": "mdi:rename",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "script.appliance_rename"
+       },
+       "grid_options": {
+        "columns": 6
+       }
+      },
+      {
+       "type": "tile",
+       "entity": "script.appliance_forget",
+       "name": "Stop tracking",
+       "icon": "mdi:delete",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "script.appliance_forget"
+       },
+       "grid_options": {
+        "columns": 6
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Discovered, not named yet",
+       "icon": "mdi:magnify-scan"
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_1",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 1
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_1",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_2",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 2
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_2",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_3",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 3
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_3",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_4",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 4
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_4",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_5",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 5
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_5",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_6",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 6
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_6",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_7",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 7
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_7",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_8",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 8
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_8",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_9",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 9
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_9",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "sensor.appliance_row_10",
+       "hide_state": true,
+       "vertical": false,
+       "grid_options": {
+        "columns": "full"
+       },
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_pick",
+        "data": {
+         "slot": 10
+        }
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_10",
+         "state_not": "empty"
+        }
+       ]
+      },
+      {
+       "type": "markdown",
+       "content": "Nothing discovered yet \u2014 run a history scan below, or wait for loads to repeat.",
+       "grid_options": {
+        "columns": "full"
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_row_1",
+         "state": "empty"
+        }
+       ]
+      },
+      {
+       "type": "entities",
+       "grid_options": {
+        "columns": "full"
+       },
+       "entities": [
+        {
+         "entity": "input_text.appliance_name",
+         "name": "Name the selected one"
+        }
+       ],
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_candidate_detail",
+         "state_not": "none"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "script.appliance_track",
+       "name": "Track",
+       "icon": "mdi:check-circle",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "script.appliance_track"
+       },
+       "grid_options": {
+        "columns": 4
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_candidate_detail",
+         "state_not": "none"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "script.appliance_ignore",
+       "name": "Ignore",
+       "icon": "mdi:eye-off",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "script.appliance_ignore"
+       },
+       "grid_options": {
+        "columns": 4
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_candidate_detail",
+         "state_not": "none"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "script.appliance_watch",
+       "name": "Alert me",
+       "icon": "mdi:bell-ring",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "script.appliance_watch"
+       },
+       "grid_options": {
+        "columns": 4
+       },
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "sensor.appliance_candidate_detail",
+         "state_not": "none"
+        }
+       ]
+      },
+      {
+       "type": "heading",
+       "heading": "Scan history",
+       "icon": "mdi:history"
+      },
+      {
+       "type": "entities",
+       "grid_options": {
+        "columns": "full"
+       },
+       "entities": [
+        {
+         "entity": "input_number.appliance_scan_days",
+         "name": "Days back"
+        },
+        {
+         "entity": "input_select.appliance_scan_phase",
+         "name": "Phase"
+        }
+       ]
+      },
+      {
+       "type": "tile",
+       "entity": "script.appliance_scan",
+       "name": "Scan",
+       "icon": "mdi:history",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "script.appliance_scan"
+       },
+       "grid_options": {
+        "columns": 6
+       }
+      },
+      {
+       "type": "tile",
+       "entity": "script.appliance_scan",
+       "name": "Clear results",
+       "icon": "mdi:broom",
+       "hide_state": true,
+       "vertical": false,
+       "tap_action": {
+        "action": "perform-action",
+        "perform_action": "pyscript.appliance_clear_scan",
+        "confirmation": {
+         "text": "Remove the unnamed groups the history scans found?"
+        }
+       },
+       "grid_options": {
+        "columns": 6
+       }
+      },
+      {
+       "type": "markdown",
+       "content": "{%- set s = 'sensor.appliance_scan' -%}\n{%- set st = states(s) -%}\n{%- if st in ['unknown', 'unavailable'] -%}Pick how many days and which phase, then tap **Scan history**. Repeating loads it finds are added to the list above (marked \ud83d\udd58).\n{%- elif st == 'done' -%}Last scan {{ state_attr(s, 'finished') }}: {{ state_attr(s, 'days') }} days, phase {{ state_attr(s, 'phase') }} \u2014 {{ state_attr(s, 'events') }} on/off events, **{{ state_attr(s, 'found') }} new groups** added{% if state_attr(s, 'unsure_phase') %} ({{ state_attr(s, 'unsure_phase') }} skipped: phase unclear){% endif %}.\n{%- elif st == 'failed' -%}Scan failed: {{ state_attr(s, 'error') }}\n{%- else -%}\u23f3 {{ st | capitalize }}\u2026 (about 40 s per day)\n{%- endif -%}",
+       "grid_options": {
+        "columns": "full"
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Usage details",
+       "icon": "mdi:magnify"
+      },
+      {
+       "type": "markdown",
+       "content": "{%- set d = 'sensor.appliance_candidate_detail' -%}\n{%- if states(d) in ['none', 'unknown', 'unavailable'] -%}\nPick a discovered device on the left to see when and how it runs.\n{%- else -%}\n## {{ states(d) }} \u00b7 phase {{ state_attr(d, 'phase') }}{{ ' (' ~ state_attr(d, 'phase_sure') ~ '% sure)' if state_attr(d, 'phase_sure') < 100 else '' }}\n{{ state_attr(d, 'power_med') }} W for about {{ state_attr(d, 'run_med') }} \u00b7 {{ state_attr(d, 'runs') }} runs ({{ state_attr(d, 'per_day') }} a day) \u00b7 {{ state_attr(d, 'kwh_per_day') }} kWh a day{% if state_attr(d, 'kind') %} \u00b7 **{{ state_attr(d, 'kind') }}** ({{ state_attr(d, 'var') }} var){% endif %}\n{%- if state_attr(d, 'watching') %}\n\n\ud83d\udd14 **Watching** \u2014 your phone gets a message when it next switches on{{ ' \u00b7 last seen ' ~ state_attr(d, 'last_seen_live') if state_attr(d, 'last_seen_live') }}.\n{%- endif %}\n\n**Usually running at the same time:** {{ (state_attr(d, 'together') or []) | join(', ') or 'nothing metered \u2014 (re-run the history scan to fill this in for older finds)' }}\n\n**Could be:** {{ (state_attr(d, 'hints') or []) | join('; ') }}\n\n| | Lowest | Typical | Highest |\n|:--|--:|--:|--:|\n| Power | {{ state_attr(d, 'power_min') }} W | **{{ state_attr(d, 'power_med') }} W** | {{ state_attr(d, 'power_max') }} W |\n| Runs for | {{ state_attr(d, 'run_min') }} | **{{ state_attr(d, 'run_med') }}** | {{ state_attr(d, 'run_max') }} |\n\n**Each run** \u2014 tap a time to see the power graph for it, with the metered devices on that phase:\n\n| When | Power | For | Type | Also running |\n|:--|--:|--:|:--|:--|\n{%- for r in state_attr(d, 'recent_runs') or [] %}\n| [{{ r.when }}]({{ r.url }}) | {{ r.w }} W | {{ r['for'] }} | {{ r.type }} | {{ r.with }} |\n{%- endfor %}\n\n**Time of day** \u00b7 {% set w = state_attr(d, 'weekdays') or [0,0,0,0,0,0,0] %}{% for n in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}{{ n }} {{ w[loop.index0] }}{{ ' \u00b7 ' if not loop.last }}{% endfor %}\n<pre>\n{%- for b in state_attr(d, 'hours') or [] if b.n %}\n{{ '%02d' | format(b.h) }}:00 {{ b.bar }} {{ b.n }}\n{%- endfor %}\n</pre>\n{%- endif -%}",
+       "grid_options": {
+        "columns": "full"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

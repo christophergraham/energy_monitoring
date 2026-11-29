@@ -1,0 +1,91 @@
+# Grid meter check (Huawei grid meter vs what the Sigen battery sees) and hot water tracking (Shelly Pro EM)
+#
+# Signs: sensor.power_meter_active_power (Huawei, W)      positive = exporting, negative = buying
+#        sensor.sigen_plant_grid_active_power (Sigen, kW) positive = buying,   negative = exporting
+
+template:
+  - sensor:
+      - name: Grid buying unseen by Sigen
+        unique_id: grid_buying_unseen_by_sigen
+        icon: mdi:transmission-tower-import
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        # Buying measured at the grid meter minus buying the Sigen thinks is happening. ~0 when both see the same.
+        # Positive = load the battery can't see (it is left on grid power).
+        state: >-
+          {%- set hw = states('sensor.power_meter_active_power') | float(0) -%}
+          {%- set sg = states('sensor.sigen_plant_grid_active_power') | float(0) -%}
+          {{ (0 - hw - sg * 1000) | round(0) }}
+        availability: >-
+          {{ has_value('sensor.power_meter_active_power') and has_value('sensor.sigen_plant_grid_active_power') }}
+
+      - name: Grid bought unseen by Sigen today
+        unique_id: grid_bought_unseen_by_sigen_today
+        icon: mdi:alert-circle-outline
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total
+        state: >-
+          {%- set h = states('sensor.grid_bought_today_huawei') | float(0) -%}
+          {%- set g = states('sensor.grid_bought_today_sigen') | float(0) * 1000 -%}
+          {{ ([0, h - g] | max) | round(2) }}
+        # the daily meters read 'unknown' until their meter first moves each day; count that as 0
+        availability: "{{ has_value('sensor.power_meter_consumption') }}"
+
+      - name: Hot water energy
+        unique_id: hot_water_energy
+        icon: mdi:water-boiler
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        # The Shelly's clamp is on back-to-front, so heating counts as 'returned'. Adding both makes it right either way.
+        state: >-
+          {{ (states('sensor.shellyproem50_b03fd32a14a0_energy_meter_0_energy') | float(0)
+              + states('sensor.shellyproem50_b03fd32a14a0_energy_meter_0_energy_returned') | float(0)) | round(3) }}
+        availability: >-
+          {{ has_value('sensor.shellyproem50_b03fd32a14a0_energy_meter_0_energy')
+             and has_value('sensor.shellyproem50_b03fd32a14a0_energy_meter_0_energy_returned') }}
+
+      - name: Hot water power
+        unique_id: hot_water_power
+        icon: mdi:water-boiler
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        # When the Shelly drops off Wi-Fi, estimate from phase C instead of going blank (the heater is the only
+        # big load on C): keep the last reading while phase C still carries it, 0 once phase C drops back.
+        state: >-
+          {%- set raw = states('sensor.shellyproem50_b03fd32a14a0_energy_meter_0_power') -%}
+          {%- if is_number(raw) -%}
+            {{ (raw | float | abs) | round(0) }}
+          {%- else -%}
+            {%- set last = this.state | float(0) if this is defined else 0 -%}
+            {%- set c = states('sensor.phase_c_load') | float(0) -%}
+            {%- set est = last if last > 1000 else 4500 -%}
+            {{ (est if c > 3000 else 0) | round(0) }}
+          {%- endif -%}
+        attributes:
+          estimated: "{{ not is_number(states('sensor.shellyproem50_b03fd32a14a0_energy_meter_0_power')) }}"
+        availability: >-
+          {{ has_value('sensor.shellyproem50_b03fd32a14a0_energy_meter_0_power') or has_value('sensor.phase_c_load') }}
+
+# Daily meters (Grid bought today x2, Hot water today with free/paid tariffs) are UI helpers (Settings > Helpers).
+
+automation:
+  - id: hot_water_tariff_switch
+    alias: Hot water - count free vs paid hours
+    mode: single
+    triggers:
+      - trigger: time
+        at: "11:00:00"
+      - trigger: time
+        at: "14:00:00"
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: select.hot_water_today
+        data:
+          option: "{{ 'free' if today_at('11:00') <= now() < today_at('14:00') else 'paid' }}"

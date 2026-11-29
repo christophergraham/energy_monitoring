@@ -1,0 +1,16 @@
+# secrets: never commit
+secrets.yaml
+token.txt
+*.token
+.env
+service_account.json
+*credentials*.json
+
+# local data / history pulls
+data/
+*.pkl
+*.csv
+appliance_library.json
+battery_learner_data.json
+__pycache__/
+*.bak*

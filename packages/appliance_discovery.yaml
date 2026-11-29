@@ -1,0 +1,120 @@
+# Devices page helpers for the appliance detector (pyscript/appliance_detector.py).
+# The detector fills the two lists; pick an entry, type a name and press Track / Ignore / Forget.
+input_select:
+  appliance_candidate:
+    name: Discovered device
+    icon: mdi:magnify-scan
+    options:
+      - (pick one)
+  appliance_scan_phase:
+    name: Phase to scan
+    icon: mdi:sine-wave
+    options:
+      - All
+      - A
+      - B
+      - C
+  appliance_device:
+    name: Tracked device
+    icon: mdi:chef-hat
+    options:
+      - (pick one)
+
+input_number:
+  appliance_scan_days:
+    name: Days to scan
+    icon: mdi:calendar-range
+    min: 1
+    max: 30
+    step: 1
+    initial: 7
+    mode: slider
+
+input_text:
+  appliance_name:
+    name: Name it
+    icon: mdi:rename
+    max: 40
+    initial: ""
+
+script:
+  appliance_track:
+    alias: Track discovered device
+    icon: mdi:check-circle
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_select.appliance_candidate') != '(pick one)' and states('input_text.appliance_name') | trim != '' }}"
+      - action: pyscript.appliance_track
+        data:
+          candidate: "{{ states('input_select.appliance_candidate') }}"
+          name: "{{ states('input_text.appliance_name') | trim }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.appliance_name
+        data:
+          value: ""
+  appliance_ignore:
+    alias: Ignore discovered device
+    icon: mdi:eye-off
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_select.appliance_candidate') != '(pick one)' }}"
+      - action: pyscript.appliance_ignore
+        data:
+          candidate: "{{ states('input_select.appliance_candidate') }}"
+  appliance_forget:
+    alias: Stop tracking device
+    icon: mdi:delete
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_select.appliance_device') != '(pick one)' }}"
+      - action: pyscript.appliance_forget
+        data:
+          device: "{{ states('input_select.appliance_device') }}"
+  appliance_rename:
+    alias: Rename tracked device
+    icon: mdi:rename
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_select.appliance_device') != '(pick one)' and states('input_text.appliance_name') | trim != '' }}"
+      - action: pyscript.appliance_rename
+        data:
+          device: "{{ states('input_select.appliance_device') }}"
+          name: "{{ states('input_text.appliance_name') | trim }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.appliance_name
+        data:
+          value: ""
+  appliance_scan:
+    alias: Scan history for devices
+    icon: mdi:history
+    mode: single
+    sequence:
+      - action: pyscript.appliance_scan
+        data:
+          days: "{{ states('input_number.appliance_scan_days') | int(7) }}"
+          phase: "{{ states('input_select.appliance_scan_phase') }}"
+  appliance_find_save:
+    alias: Save the found device
+    icon: mdi:content-save
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_text.appliance_name') | trim != '' }}"
+      - action: pyscript.appliance_find_save
+        data:
+          name: "{{ states('input_text.appliance_name') | trim }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.appliance_name
+        data:
+          value: ""
+  appliance_watch:
+    alias: Tell me when the picked device runs
+    icon: mdi:bell-ring
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_select.appliance_candidate') != '(pick one)' }}"
+      - action: pyscript.appliance_watch
+        data:
+          candidate: "{{ states('input_select.appliance_candidate') }}"

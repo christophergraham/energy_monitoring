@@ -1,0 +1,71 @@
+---
+name: home-energy-nilm
+description: Build or improve per-device energy detection (NILM) and an accurate Energy dashboard in Home Assistant from existing battery/inverter meters and smart plugs: phase load maths, a pyscript detector, a Devices page, testing by replay, and history backfill.
+---
+
+# Home energy device detection in Home Assistant
+
+Use this skill when someone wants to know which devices are using their electricity in Home Assistant
+without buying a whole-house monitor, or when an existing setup misattributes devices, shows grey
+"untracked consumption", or lumps everything into one "other".
+
+Reference implementation: this repo (`pyscript/appliance_detector.py`, `packages/energy_dashboard.yaml`,
+`packages/appliance_discovery.yaml`, `tools/`). Read `docs/LEARNINGS.md` before changing detection logic.
+
+## Ground rules
+
+- Never display, paste or commit the HA token or other secrets. Use env vars or `!secret`.
+- Don't edit `.storage` while HA runs. Use the websocket and REST APIs instead (`lovelace/config/save`,
+  `energy/save_prefs`, `recorder/import_statistics`, `recorder/adjust_sum_statistics`).
+- Before reloading pyscript, check that no long job (history scan or find) is running.
+- The user runs HA updates and restarts. Ask before deleting integrations, automations or add-ons.
+- Build features the user can run themselves (page buttons), rather than doing the analysis for them.
+- If something is broken, say so on the dashboard. Don't silently fall back.
+
+## Workflow
+
+1. **Inventory:**
+   - meters and their update rates;
+   - supply phases;
+   - which plug and circuit is on which phase (verify by switching a known load);
+   - tariff and its cheap or free windows.
+2. **Phase maths** (`energy_dashboard.yaml`):
+   - load per phase;
+   - unmetered = load − plugs;
+   - untracked = unmetered − detected devices (dynamic template on `detected: true` and `phase`);
+   - battery and inverter losses as a top-level device.
+
+   Check: home total − (phases + losses) ≈ 0 every hour.
+3. **Detector** (pyscript): beam-search sequence decoder with device archetypes:
+   - fixed level;
+   - group;
+   - thermostat rhythm;
+   - variable power;
+   - compressor surge;
+   - burst + light;
+   - short pulse.
+
+   Add a fingerprint kNN vote, and a review list where the user confirms or corrects uncertain runs.
+4. **Teach:** use Find a device for each appliance, and seed fingerprints only from runs the user
+   confirmed.
+5. **Test loop:** for every reported mistake:
+   1. Replay the exact window offline (`tools/replay`).
+   2. Fix the engine.
+   3. Re-run the regression.
+   4. Deploy.
+   5. Watch it live while the user switches the device.
+6. **History:** fetch per-phase history, replay it, rewrite device and untracked energy statistics
+   (dry run first), then verify there are no negative hours and grey stays small.
+7. **Value:** load shifting into cheap windows, always-on hunting, a weekly report, alerts.
+
+## Pitfalls (see LEARNINGS.md)
+
+- One-reading glitches from derived phase signals. A real burst holds steady; a glitch decays.
+- Greedy matching, letting the background absorb a running device, and ignoring time or rhythm all
+  make detection fragile.
+- A variable-power device can become a sink that absorbs other loads. Bound it.
+- Backfilled statistics must continue the live sum. Otherwise you get a negative hour and grey on the
+  Energy page.
+- 5-minute power history can't be rewritten. Only energy statistics can.
+- Old whole-house scan candidates can be artefacts. Check them against the per-phase data.
+- The data rate caps accuracy. Recommend a 1 s per-phase CT meter when the user wants more.
