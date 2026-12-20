@@ -15,9 +15,9 @@ config file adapts it to yours: any number of phases, any meters fast enough (se
 **[skill/home-energy-nilm/SKILL.md](skill/home-energy-nilm/SKILL.md)** is a Claude skill that walks an
 assistant through the same build.
 
-| The Devices page | The Energy dashboard |
-|---|---|
-| ![Devices page](docs/img/devices_page.png) | ![Energy dashboard](docs/img/energy_devices.png) |
+| The Devices page | The Energy dashboard | The Nest Hub screen ([setup](docs/NEST_HUB.md)) |
+|---|---|---|
+| ![Devices page](docs/img/devices_page.png) | ![Energy dashboard](docs/img/energy_devices.png) | ![Nest Hub screen](docs/img/nest_hub.png) |
 
 
 ## What it does
@@ -115,7 +115,7 @@ supply, whole-house) power reading that updates every 5 s or faster, and ideally
    battery and grid at a glance, cast to a Nest Hub with a dimmed night version. See
    [docs/NEST_HUB.md](docs/NEST_HUB.md).
 
-   ![Nest Hub screen](docs/img/nest_hub_go.png)
+   ![Nest Hub screen](docs/img/nest_hub.png)
 
 ## Energy dashboard layout
 
