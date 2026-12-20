@@ -16,6 +16,10 @@ switching things on and off.
 - **The Claude desktop app** (Windows or Mac) on a computer on the same network, with a paid Claude plan.
   Claude works on your files through the folders you connect, and reaches Home Assistant from your
   computer over your local network.
+- **The integrations for your meters and plugs**, installed and signed in. [INTEGRATIONS.md](INTEGRATIONS.md)
+  says what each needs. Claude can check what you have and tell you what's missing, but sign-ins and
+  device settings (Modbus TCP, fixed IPs, pairing plugs) are yours. Type passwords into Home Assistant,
+  never into the chat.
 - **Before you start:** a fresh Home Assistant backup (Settings → System → Backups).
 - **For the optional Nest Hub screen:** a Google Nest Hub (or other Chromecast screen) with a fixed IP on
   your router, and card-mod plus Continuously Casting Dashboards from HACS. See

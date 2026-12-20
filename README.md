@@ -81,7 +81,7 @@ sequenceDiagram
 | `tests/check_repo.py`, `.github/workflows/check.yml` | Checks run on every push: everything compiles, generated files match their generators, the engine detects a simulated kettle |
 | `tools/` | Generator, Energy-dashboard and Nest Hub setup, replay/test and history backfill (see below) |
 | `examples/library.example.json` | Example device library: device types and taught fingerprints |
-| `docs/` | `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `LEARNINGS.md` (what worked and why), `NEST_HUB.md` (the kitchen screen) |
+| `docs/` | `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `INTEGRATIONS.md` (what to install and set up), `LEARNINGS.md` (what worked and why), `NEST_HUB.md` (the kitchen screen) |
 | `CHANGELOG.md` | How the detector evolved, and which real mistake each step fixed |
 
 ## Install
@@ -96,6 +96,10 @@ sequenceDiagram
 | **Other** | | A weather integration (e.g. Met.no); a Google Nest Hub or other Chromecast screen with a fixed IP; optionally a battery planner (see [docs/NEST_HUB.md](docs/NEST_HUB.md)) |
 | **On your computer** | Python 3.10+ and `pip install -r tools/requirements.txt` (for the generators and setup scripts), a long-lived access token (profile → Security) | same |
 | **Before you start** | A Home Assistant backup (Settings → System → Backups) | same |
+
+**Integrations:** [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) lists every integration this reads from
+(Sigenergy, Huawei Solar, smart plugs, GloBird, Met.no, the casting add-ons and more): what each gives,
+whether you need it, and how to install and set it up, by hand or with Claude.
 
 There are two ways to install:
 

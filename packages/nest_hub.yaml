@@ -4,7 +4,7 @@
 # - Paid grid use and cost today from the grid meter (prices and hours from the config).
 # - Rain in the next 6 hours, inside temperature trend, device and Tesla status text.
 # Rename the entities to yours: weather.forecast_home, sensor.inside_temperature(_trend), the sonoff
-# heat pump / aircon switches, the Tesla sensors and sensor.daily_solar_energy.
+# heat pump / aircon switches, the Tesla sensors and sensor.sigen_plant_pv_daily_generation.
 
 template:
   - triggers:
@@ -146,7 +146,7 @@ template:
         unique_id: hub_solar_today
         icon: mdi:solar-power
         unit_of_measurement: kWh
-        state: "{{ states('sensor.daily_solar_energy') | float(0) | round(1) }}"
+        state: "{{ states('sensor.sigen_plant_pv_daily_generation') | float(0) | round(1) }}"
       - name: >-
           {%- set r = states('sensor.inside_temperature_trend') | float(0) -%}
           Inside {{ '↑' if r >= 0.1 else ('↓' if r <= -0.1 else '→') }} {{ '%+.1f' | format(r) if (r >= 0.1 or r <= -0.1) else 'steady' }}{{ '°/h' if (r >= 0.1 or r <= -0.1) else '' }}
@@ -210,13 +210,13 @@ template:
           {%- set e = state_attr('sensor.solcast_pv_forecast_forecast_today', 'detailedForecast') or [] -%}
           {%- set ns = namespace(sofar=0.0) -%}
           {%- for f in e -%}{%- if (f.period_start | as_datetime) <= now() - timedelta(minutes=30) -%}{%- set ns.sofar = ns.sofar + (f.pv_estimate | float(0)) * 0.5 -%}{%- endif -%}{%- endfor -%}
-          {%- set got = states('sensor.daily_solar_energy') | float(0) -%}
+          {%- set got = states('sensor.sigen_plant_pv_daily_generation') | float(0) -%}
           {%- set fc = states('sensor.solcast_pv_forecast_forecast_today') | float(0) -%}
           Solar of {{ fc | round(0) | int }} {{ '✓' if ns.sofar < 1 or got >= ns.sofar * 0.85 else '· low' }}
         unique_id: hub_solar_vs_forecast
         icon: mdi:solar-power
         unit_of_measurement: kWh
-        state: "{{ states('sensor.daily_solar_energy') | float(0) | round(1) }}"
+        state: "{{ states('sensor.sigen_plant_pv_daily_generation') | float(0) | round(1) }}"
       - name: >-
           {%- set h = states('sensor.sigen_plant_consumed_power') | float(0) -%}
           {%- set b = states('sensor.sigen_plant_battery_power') | float(0) -%}

@@ -31,7 +31,8 @@ Follow docs/BUILD_WITH_CLAUDE.md:
 
 ## Workflow
 
-1. **Inventory:**
+1. **Inventory** (check integrations against `docs/INTEGRATIONS.md` first; tell the user which sign-ins and
+   device settings are theirs to do, and never ask for passwords in the chat):
    - meters and their update rates;
    - supply phases;
    - which plug and circuit is on which phase (verify by switching a known load);

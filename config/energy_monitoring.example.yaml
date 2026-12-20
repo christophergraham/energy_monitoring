@@ -100,3 +100,4 @@ nest_hub:
     weather.forecast_home: weather.forecast_home
     sensor.outside_temperature: sensor.outside_temperature
     sensor.inside_temperature: sensor.inside_temperature
+    sensor.daily_solar_energy: sensor.sigen_plant_pv_daily_generation   # Sigenergy's own daily solar kWh

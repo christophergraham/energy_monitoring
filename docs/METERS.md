@@ -29,6 +29,9 @@ three-phase supply, put the solar/battery share on that phase instead (edit the 
 | Solar | `sensor.inverter_active_power` | Huawei Solar | |
 | Plugs | 18 Tuya/Sonoff/Shelly plugs | various | see `config/energy_monitoring.example.yaml` |
 
+Installing and setting up these integrations (Modbus TCP, fixed IPs, scan interval, which entities to
+enable): see [INTEGRATIONS.md](INTEGRATIONS.md).
+
 **Speeding up the Sigen:** go to Settings → Devices & services → Sigenergy ESS → Configure, choose the
 *Sigen Plant*, and set **scan interval** to `2` seconds (default 5). Watch the log for Modbus errors
 afterwards, because other Modbus clients share the same connection. With 2 s polling the fast pulse

@@ -17,6 +17,8 @@ mistake in the house. See docs/LEARNINGS.md for why.
   docs/NEST_HUB.md.
 - **Notifications:** the phone to tell when a watched mystery device switches on is a config setting
   (`notify:`, default `notify.notify`), not written into the detector.
+- **docs/INTEGRATIONS.md:** every integration the project reads from, what it gives, whether it's needed,
+  and how to install and set it up, by hand and with Claude.
 - **`tests/check_repo.py` on every push** (GitHub Actions): everything compiles, generated files match their
   generators, the engine detects a simulated kettle, YAML parses.
 

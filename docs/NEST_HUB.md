@@ -57,6 +57,8 @@ Keep wording plain: no jargon like "spare" or "headroom". The detail line under 
 
 ## What you need
 
+How to install and set up each integration below: [INTEGRATIONS.md](INTEGRATIONS.md).
+
 **Installed** (HACS → search → download, then restart Home Assistant):
 - [card-mod](https://github.com/thomasloven/lovelace-card-mod) (frontend).
 - [Continuously Casting Dashboards](https://github.com/b0mbays/continuously_casting_dashboards) (integration).
@@ -70,7 +72,7 @@ Keep wording plain: no jargon like "spare" or "headroom". The detail line under 
 | Grid meter energy | `sensor.power_meter_consumption`, `sensor.power_meter_exported` (kWh, increasing) | Cost today, paid grid today |
 | Weather | `weather.forecast_home`, `sensor.outside_temperature`, `sensor.outside_temperature_trend` | Weather panel, rain alert |
 | Inside | `sensor.inside_temperature`, `sensor.inside_temperature_trend` | Bottom row |
-| Solar today | `sensor.daily_solar_energy` | Solar line |
+| Solar today | `sensor.daily_solar_energy` (the example config renames it to the Sigen's `sensor.sigen_plant_pv_daily_generation`) | Solar line |
 | Optional | `sensor.pool_temperature`; `switch.sonoff_*` heat pump and aircons; `sensor.garage_tesla_model_y_*`; `cover.garage_door`, `cover.driveway_gate` | Bottom row, alerts. Missing ones show "offline" or nothing |
 | Optional, battery planner | `input_text.battery_plan_breakdown`, `input_number.battery_export_floor_soc`, `_export_rate_kw`, `_reserve_soc`, `sensor.battery_schedule_status`, `binary_sensor.battery_learner_problem` | Better "will it last" maths and selling text. Without them: 14 / 2 / 2 kWh night / aircon / morning, 10% reserve |
 
