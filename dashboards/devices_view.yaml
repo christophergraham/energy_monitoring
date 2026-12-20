@@ -24,7 +24,7 @@ views:
         {%- endfor -%}
         {%- for e in states.sensor | selectattr('attributes.detected', 'defined') | selectattr('attributes.detected', 'eq', true)
                | selectattr('attributes.phase', 'eq', 'A') -%}
-          {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id}] -%}
+          {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id, 's': e.attributes.on_since, 'l': e.attributes.longer_than_usual}] -%}
         {%- endfor -%}
         {%- set unk = (state_attr('sensor.appliance_unknown_now', 'loads') or {}).get('A', []) -%}
         {%- set uk = namespace(t=0) -%}
@@ -39,7 +39,7 @@ views:
         | | Device | Now |
         |:-:|:--|--:|
         {%- for r in (rows.l | sort(attribute='n', case_sensitive=false)) + [{'n': ('Background (always-on, unsorted)' if bgs is not none else '⚠ Detector not running'), 'w': bg, 't': 'other', 'e': 'sensor.phase_a_untracked'}] %}
-        | <ha-icon icon="{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |
+        | <ha-icon icon="{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }}{{ ' · on since ' ~ r.get('s') if r.get('s') }}{{ ' · ⚠ **longer than usual**' if r.get('l') }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |
         {%- endfor %}
       grid_options:
         columns: full
@@ -56,7 +56,7 @@ views:
         {%- endfor -%}
         {%- for e in states.sensor | selectattr('attributes.detected', 'defined') | selectattr('attributes.detected', 'eq', true)
                | selectattr('attributes.phase', 'eq', 'B') -%}
-          {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id}] -%}
+          {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id, 's': e.attributes.on_since, 'l': e.attributes.longer_than_usual}] -%}
         {%- endfor -%}
         {%- set unk = (state_attr('sensor.appliance_unknown_now', 'loads') or {}).get('B', []) -%}
         {%- set uk = namespace(t=0) -%}
@@ -71,7 +71,7 @@ views:
         | | Device | Now |
         |:-:|:--|--:|
         {%- for r in (rows.l | sort(attribute='n', case_sensitive=false)) + [{'n': ('Background (always-on, unsorted)' if bgs is not none else '⚠ Detector not running'), 'w': bg, 't': 'other', 'e': 'sensor.phase_b_untracked'}] %}
-        | <ha-icon icon="{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |
+        | <ha-icon icon="{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }}{{ ' · on since ' ~ r.get('s') if r.get('s') }}{{ ' · ⚠ **longer than usual**' if r.get('l') }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |
         {%- endfor %}
       grid_options:
         columns: full
@@ -88,7 +88,7 @@ views:
         {%- endfor -%}
         {%- for e in states.sensor | selectattr('attributes.detected', 'defined') | selectattr('attributes.detected', 'eq', true)
                | selectattr('attributes.phase', 'eq', 'C') -%}
-          {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id}] -%}
+          {%- set rows.l = rows.l + [{'n': e.attributes.friendly_name | replace(' power', ''), 'w': e.state | float(0) | round(0) | int, 't': 'detected', 'e': e.entity_id, 's': e.attributes.on_since, 'l': e.attributes.longer_than_usual}] -%}
         {%- endfor -%}
         {%- set unk = (state_attr('sensor.appliance_unknown_now', 'loads') or {}).get('C', []) -%}
         {%- set uk = namespace(t=0) -%}
@@ -103,7 +103,7 @@ views:
         | | Device | Now |
         |:-:|:--|--:|
         {%- for r in (rows.l | sort(attribute='n', case_sensitive=false)) + [{'n': ('Background (always-on, unsorted)' if bgs is not none else '⚠ Detector not running'), 'w': bg, 't': 'other', 'e': 'sensor.phase_c_untracked'}] %}
-        | <ha-icon icon="{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |
+        | <ha-icon icon="{{ 'mdi:help-circle-outline' if r.t == 'unknown' else ('mdi:home-lightning-bolt-outline' if r.t == 'other' else IC.get(r.n | lower, 'mdi:power-plug')) }}"></ha-icon> | [{{ ('**' ~ r.n ~ '**') if r.w > 0 else r.n }}](/lovelace-test/devices?more-info-entity-id={{ r.e }}){{ ' *(detected)*' if r.t == 'detected' }}{{ ' · on since ' ~ r.get('s') if r.get('s') }}{{ ' · ⚠ **longer than usual**' if r.get('l') }} | {{ (r.w ~ ' W') if r.w > 0 else '' }} |
         {%- endfor %}
       grid_options:
         columns: full

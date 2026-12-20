@@ -3,6 +3,23 @@
 The detector was built and tested live over a few days in November 2026. Each step was a response to a real
 mistake in the house. See docs/LEARNINGS.md for why.
 
+## 2026-12-21 (later): configurable Nest Hub screen, checks on every push
+- **Nest Hub screen from the config:** a `nest_hub:` section (loads, tariff hours and prices, super export,
+  daily credit, entity renames) and `tools/generate_nest_hub.py`, which fills `templates/` to produce the
+  view and the sensors package. Defaults reproduce the previous screen exactly.
+- **What the screen needed but wasn't shipped:** `weather_forecast.yaml` (daily forecast sensor) and
+  `bill_check_alert.yaml` (bill-mismatch alert).
+- **Night view properly dark:** black backgrounds and 60% brightness (the cards' own colours had overridden
+  the night theme).
+- **Devices page:** shows when each detected device came on, and ⚠ when it's running longer than usual.
+- **Example library:** a long-running pool pump.
+- **Install notes:** what's needed, and the two routes (by hand, with Claude), in the README and
+  docs/NEST_HUB.md.
+- **Notifications:** the phone to tell when a watched mystery device switches on is a config setting
+  (`notify:`, default `notify.notify`), not written into the detector.
+- **`tests/check_repo.py` on every push** (GitHub Actions): everything compiles, generated files match their
+  generators, the engine detects a simulated kettle, YAML parses.
+
 ## 2026-12-21: detector fixes, bill check trickle, Nest Hub screen
 - **Detector v37–v41** (below): fake pulses from lagging plugs, run-length gating, a guard that the devices
   shown always add up to the phase, long-running devices (pool pump).

@@ -85,7 +85,10 @@ Each phase ends with something that works on its own, and you can stop after any
 - Hunt always-on load per phase; it costs every hour.
 - Alerts for unusual patterns (fridge duty cycle up, unknown night-time loads).
 - Optional: a **Google Nest Hub screen** in the kitchen that says whether the washer, dryer or dishwasher
-  can run now without buying expensive power later ([NEST_HUB.md](NEST_HUB.md)).
+  can run now without buying expensive power later ([NEST_HUB.md](NEST_HUB.md)):
+  - [ ] Add `nest_hub:` to the config (loads with kWh per run, tariff, entity renames).
+  - [ ] `tools/generate_nest_hub.py`, copy the Nest packages, restart, `tools/setup_nest_hub.py --apply`.
+  - [ ] Check every state fits at 1024 × 600, then set up login-free access and the day/night cast schedule.
 
 ## Hardware upgrades, in order of value
 

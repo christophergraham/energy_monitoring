@@ -74,3 +74,29 @@ create_energy_sensors: false
 
 # Local time zone, used by the tools.
 timezone: Australia/Sydney
+
+# Who to tell when a watched mystery device switches on: a notify service, e.g. mobile_app_<your phone>.
+notify: notify
+
+# Optional: the Google Nest Hub screen (docs/NEST_HUB.md). Leave out to use these defaults (GloBird ZEROHERO).
+# After changing it: python tools/generate_nest_hub.py <this file>, copy packages/nest_hub.yaml again and
+# re-run python tools/setup_nest_hub.py <this file> --apply.
+nest_hub:
+  loads:                          # what the traffic light checks; kWh per run (80th percentile of a day's use)
+    - {name: Washer, kwh: 1.1}
+    - {name: Dryer, kwh: 2.2}
+    - {name: Dishwasher, kwh: 1.5}
+  tariff:
+    supply: 1.815                 # $ per day
+    shoulder: 0.55                # $/kWh outside the free and peak windows
+    free: [11, 14]                # hours [from, to): free grid power. The battery only has to last until "from".
+    free_cap_kwh: 50              # free kWh per day before the shoulder price applies (0 = no cap)
+    peak: [16, 23]
+    peak_price: 0.605
+    feed_in: {hours: [16, 23], price: 0.02}
+    super_export: {hours: [18, 21], price: 0.10, cap_kwh: 15}       # extra credit on top of feed-in, or null
+    credit: {amount: 1.0, hours: [18, 21], max_import_kwh_per_hour: 0.03}   # daily credit if no hour imports more, or null
+  rename:                         # entity in the template: yours
+    weather.forecast_home: weather.forecast_home
+    sensor.outside_temperature: sensor.outside_temperature
+    sensor.inside_temperature: sensor.inside_temperature

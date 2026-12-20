@@ -17,6 +17,9 @@ switching things on and off.
   Claude works on your files through the folders you connect, and reaches Home Assistant from your
   computer over your local network.
 - **Before you start:** a fresh Home Assistant backup (Settings → System → Backups).
+- **For the optional Nest Hub screen:** a Google Nest Hub (or other Chromecast screen) with a fixed IP on
+  your router, and card-mod plus Continuously Casting Dashboards from HACS. See
+  [NEST_HUB.md](NEST_HUB.md#what-you-need).
 
 ## 2. Give Claude access to Home Assistant
 
@@ -94,7 +97,7 @@ Paste this into a new task, filling in the brackets:
 | 3. Fix mistakes | Replays the exact window, fixes the logic, checks it doesn't break other devices, deploys | Report what really happened, with the time | "At 13:02 I ran the microwave on defrost while the air fryer was on, and it got confused" |
 | 4. History | Rewrites the last few days with the improved detector | Check the Energy page | "Update the last 3 days" |
 | 5. Use it | Load shifting, always-on hunting, reports | Decide what matters to you | "What's my always-on load costing me?" |
-| 6. Nest Hub screen (optional) | Adds the kitchen screen ([NEST_HUB.md](NEST_HUB.md)), renames entities to yours, sets up casting | Install card-mod and Continuously Casting Dashboards from HACS; look at the screen and say what's unclear | "The screen says CAUTION but we're exporting, that's misleading" |
+| 6. Nest Hub screen (optional) | Fills in the config's `nest_hub:` section (your entities, tariff, each appliance's kWh from its plug), generates and installs the screen ([NEST_HUB.md](NEST_HUB.md)), checks it fits, adds the trusted network and the day/night cast schedule | Install card-mod and Continuously Casting Dashboards from HACS; give the Hub a fixed IP; create a display user; restart when asked; say what's unclear on the screen | "Set up the Nest Hub screen. The Hub is at 192.168.1.50", then "The screen says CAUTION but we're exporting, that's misleading" |
 
 ### Tips that made the difference here
 

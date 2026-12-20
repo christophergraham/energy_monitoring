@@ -1,0 +1,41 @@
+# The GloBird bill check (bill_check.yaml) only speaks up when something is wrong.
+# A day is flagged when GloBird and the grid meter differ by 15c or more, or the Sigen missed 0.5 kWh+ of grid power
+# that day. Flagged -> phone notification once per day posted, and a line on the Nest's alert row for 3 days.
+# (GloBird is normally 5-11c above the meter: its meter records a ~5-30 W import trickle all day, ~0.15-0.2 kWh at paid
+# rates, that the Huawei meter does not - found 19 Dec 2026 from GloBird's 30-min intervals. Not the free-window edges.)
+template:
+  - binary_sensor:
+      - name: GloBird bill mismatch
+        unique_id: globird_bill_mismatch
+        icon: mdi:receipt-text-remove
+        state: >-
+          {%- set b = 'sensor.globird_bill_check' -%}
+          {%- set d = state_attr(b, 'day') -%}
+          {%- set nodata = (state_attr(b, 'globird') or {}).get('usage_kwh', 0) | float(0) == 0 -%}
+          {%- set recent = d is string and d is match('\d{4}/\d\d/\d\d$') and (now().date() - strptime(d, '%Y/%m/%d').date()).days <= 3 -%}
+          {{ recent and not nodata and (states(b) | float(0) | abs >= 0.15 or state_attr(b, 'unseen_kwh') | float(0) >= 0.5) }}
+        attributes:
+          day: "{{ state_attr('sensor.globird_bill_check', 'day') }}"
+          summary: >-
+            {%- set b = 'sensor.globird_bill_check' -%}
+            {%- set d = state_attr(b, 'day') -%}
+            {%- set dd = strptime(d, '%Y/%m/%d').strftime('%a %-d %b') if d is string and d is match('\d{4}/\d\d/\d\d$') else d -%}
+            {%- set u = state_attr(b, 'unseen_kwh') | float(0) -%}
+            Bill {{ dd }}: GloBird ${{ '%.2f' | format(state_attr(b, 'globird_total') | float(0)) }} vs meter ${{ '%.2f' | format(state_attr(b, 'meter_total') | float(0)) }}{{ (' · Sigen missed ' ~ (u | round(1)) ~ ' kWh') if u >= 0.5 else '' }}
+
+automation:
+  - id: globird_bill_mismatch_notify
+    alias: GloBird bill check - tell me when it doesn't match
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.globird_bill_mismatch
+        to: "on"
+    actions:
+      # change to your phone: Settings > Companion app > notify.mobile_app_<your phone>
+      - action: notify.notify
+        data:
+          title: GloBird bill check
+          message: >-
+            {{ state_attr('binary_sensor.globird_bill_mismatch', 'summary') }}.
+            {{ (state_attr('sensor.globird_bill_check', 'reasons') or []) | join(' ') }}

@@ -76,7 +76,9 @@ sequenceDiagram
 | `packages/grid_check.yaml` | Example: cross-checking two grid meters, and estimating a plug's power from its phase when it drops out |
 | `packages/tariff_globird.yaml`, `bill_check.yaml` | Example tariff (GloBird ZEROHERO) and daily bill check. Replace with your retailer's, or drop them. |
 | `dashboards/devices_view.yaml` (+ `.json`) | The **Devices** view, using built-in cards only |
-| `dashboards/nest_hub_view.json`, `packages/nest_hub.yaml`, `packages/nest_hub_theme.yaml` | The **Google Nest Hub screen**: can I run the washer, dryer or dishwasher now? See [docs/NEST_HUB.md](docs/NEST_HUB.md) |
+| `dashboards/nest_hub_view.json`, `packages/nest_hub.yaml` | The **Google Nest Hub screen**: can I run the washer, dryer or dishwasher now? **Generated** from `templates/` and the config by `tools/generate_nest_hub.py`. See [docs/NEST_HUB.md](docs/NEST_HUB.md) |
+| `packages/nest_hub_theme.yaml`, `weather_forecast.yaml`, `bill_check_alert.yaml` | What the Nest Hub screen also needs: card-mod and the day/night themes, the daily forecast sensor, and the bill-mismatch alert |
+| `tests/check_repo.py`, `.github/workflows/check.yml` | Checks run on every push: everything compiles, generated files match their generators, the engine detects a simulated kettle |
 | `tools/` | Generator, Energy-dashboard and Nest Hub setup, replay/test and history backfill (see below) |
 | `examples/library.example.json` | Example device library: device types and taught fingerprints |
 | `docs/` | `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `LEARNINGS.md` (what worked and why), `NEST_HUB.md` (the kitchen screen) |
@@ -84,12 +86,26 @@ sequenceDiagram
 
 ## Install
 
-The easiest way is to let Claude do it: see [docs/BUILD_WITH_CLAUDE.md](docs/BUILD_WITH_CLAUDE.md). To do it by hand:
+### What's needed
 
+| | Device detection + Energy dashboard | Nest Hub screen (optional) |
+|---|---|---|
+| **Home Assistant** | 2024.8 or newer, with [HACS](https://hacs.xyz) and packages enabled (`homeassistant: packages: !include_dir_named packages`) | same |
+| **Meters** | A per-phase power reading every 5 s or faster (whole-house on a single-phase supply); smart plugs help. See [docs/METERS.md](docs/METERS.md) | A battery/inverter integration (battery level and power, solar, house use, grid power) and grid import/export energy sensors |
+| **From HACS** | *Pyscript* (integration) | *card-mod* (frontend), *Continuously Casting Dashboards* (integration) |
+| **Other** | | A weather integration (e.g. Met.no); a Google Nest Hub or other Chromecast screen with a fixed IP; optionally a battery planner (see [docs/NEST_HUB.md](docs/NEST_HUB.md)) |
+| **On your computer** | Python 3.10+ and `pip install -r tools/requirements.txt` (for the generators and setup scripts), a long-lived access token (profile → Security) | same |
+| **Before you start** | A Home Assistant backup (Settings → System → Backups) | same |
 
-**You need:** Home Assistant 2024.8 or newer, [HACS](https://hacs.xyz), a per-phase (or, on a single-phase
-supply, whole-house) power reading that updates every 5 s or faster, and ideally some smart plugs. See
-[docs/METERS.md](docs/METERS.md).
+There are two ways to install:
+
+- **With Claude** (no coding): connect Claude to your Home Assistant, add the skill, and follow the plan by
+  chatting. Claude writes the config, runs the generators, installs the files, tunes detection, and sets up
+  the Nest Hub screen. See [docs/BUILD_WITH_CLAUDE.md](docs/BUILD_WITH_CLAUDE.md). You still install the
+  HACS items yourself, restart Home Assistant when asked, and switch appliances on and off while it learns.
+- **By hand:** the steps below.
+
+### By hand
 
 1. **pyscript:** HACS → install *Pyscript* → Settings → Devices & services → Add integration → *Pyscript*.
    Tick **Allow all imports** and **Access hass as a global variable** (the detector uses both: the history
@@ -112,8 +128,10 @@ supply, whole-house) power reading that updates every 5 s or faster, and ideally
 7. **Teach it:** on the Devices page, use **Find a device** for each appliance (Start, switch it on and
    off, Stop, name it). Then answer **Check recent detections** now and then.
 8. **Optional, Google Nest Hub screen:** a traffic light for the washer, dryer and dishwasher, plus solar,
-   battery and grid at a glance, cast to a Nest Hub with a dimmed night version. See
-   [docs/NEST_HUB.md](docs/NEST_HUB.md).
+   battery and grid at a glance, cast to a Nest Hub with a dark night version. In short: add a `nest_hub:`
+   section to your config (loads, tariff, entity renames), run `python tools/generate_nest_hub.py config.yaml`,
+   copy the four Nest packages, restart, run `python tools/setup_nest_hub.py config.yaml --apply`, then set
+   up login-free access and the casting schedule. Full steps in [docs/NEST_HUB.md](docs/NEST_HUB.md).
 
    ![Nest Hub screen](docs/img/nest_hub.png)
 
@@ -140,7 +158,8 @@ LEARNINGS.md about backfilled statistics.
 1. **Per-phase load.** `phase_x_load = grid phase x + (house − Σ grid phases)/3`, from the battery's fast meter (Sigen, 2–5 s). Then `phase_x_unmetered = load − smart plugs on that phase`.
 2. **Detector (pyscript).** It watches each phase's unmetered reading:
    - **Sequence decoder.** It keeps the 10 most likely explanations (which devices are on, what the background is) and scores each one over time: does the power add up, are run lengths plausible, does it match the device's on/off rhythm? The best one is shown, and every watt has to be explained.
-   - **Device profiles:** levels, typical and maximum run time, groups (toaster + air fryer), variable power (microwave defrost), compressor surge (fridges), burst + light (garage door).
+   - **Device profiles:** levels, typical and maximum run time, groups (toaster + air fryer), variable power (microwave defrost), compressor surge (fridges), burst + light (garage door), long runners (pool pump: hours-long runs, power drifting between levels).
+   - **Sanity checks:** a short pulse that lines up with a smart plug's reading changing is ignored (a lagging plug, not an appliance); a short appliance that runs far past its usual length is handed to another device; and if the devices shown stop adding up to the phase reading for 45 s, the detector is forced to reconcile.
    - **Fast path:** short pulses (2–12 s) are caught between ticks on the raw readings.
    - **Fingerprint classifier:** every finished run is fingerprinted (power step, reactive power, hour, length). The nearest taught and learned fingerprints vote. You confirm or correct uncertain runs on the Devices page, and each answer becomes a new example.
 3. **Publishing.** Each device gets `sensor.<device>_power` and `_energy`, which are added to the Energy dashboard nested under its phase. Untracked per phase is what's left.
@@ -157,6 +176,9 @@ export EM_CONFIG=/path/to/energy_monitoring.yaml
 
 python tools/generate.py $EM_CONFIG -o packages/energy_dashboard.yaml     # phase maths package
 python tools/setup_energy_dashboard.py $EM_CONFIG [--apply]               # Energy dashboard layout
+python tools/generate_nest_hub.py $EM_CONFIG                              # Nest Hub view + sensors package
+python tools/setup_nest_hub.py $EM_CONFIG [--apply]                       # Nest Hub day + night views
+python tests/check_repo.py                                                # what GitHub checks on every push
 
 # something was detected wrong at 12:40 on phase B? see exactly what the detector decides:
 python tools/replay/story.py --phase b --start "2026-11-29 12:25" --end "2026-11-29 13:10"

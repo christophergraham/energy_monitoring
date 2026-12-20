@@ -1,5 +1,5 @@
 {
- "_comment": "Example device library (the detector keeps yours in /config/appliance_library.json). ph = phase; levels = watts; dmin/dmed/dmax = shortest/typical/longest run in seconds; group = look-alikes that can run together; var = variable power range; burst/light = garage-door style burst confirmed by a light; examples = taught fingerprints (dp = power step W, dur = s).",
+ "_comment": "Example device library (the detector keeps yours in /config/appliance_library.json). ph = phase; levels = watts; dmin/dmed/dmax = shortest/typical/longest run in seconds; group = look-alikes that can run together; var = variable power range; burst/light = garage-door style burst confirmed by a light; examples = taught fingerprints (dp = power step W, dur = s). pool_pump shows a long runner: a variable-speed pump drifting between 800 and 900 W for hours (long: true lifts the 4-hour cap and makes an early stop unlikely; set with pyscript.appliance_set device='Pool pump' levels='800,900' long=true).",
  "devices": {
   "kettle": {
    "name": "Kettle",
@@ -74,6 +74,18 @@
    "dmin": 5,
    "dmed": 115,
    "dmax": 780
+  },
+  "pool_pump": {
+   "name": "Pool pump",
+   "ph": "a",
+   "levels": [
+    800,
+    900
+   ],
+   "dmin": 600.0,
+   "dmed": 21600.0,
+   "dmax": 50400.0,
+   "long": true
   }
  },
  "cands": {},

@@ -1154,6 +1154,7 @@ LIBFILE = "/config/appliance_library.json"
 # Your meters and plugs live in /config/energy_monitoring.yaml (see config/energy_monitoring.example.yaml).
 # The values below are only the defaults of the house this was built on; the file overrides them at load.
 CONFIG_FILE = "/config/energy_monitoring.yaml"
+NOTIFY = {"service": "notify"}   # config "notify:": e.g. mobile_app_<your phone> (default: notify.notify)
 PHASES = ["a", "b", "c"]
 ABS_PLUGS = ["sensor.hot_water_power"]
 VOTE_SIGN = {"sign": -1}
@@ -1206,6 +1207,7 @@ def _apply_config(cfg):
     METERED_NAMES.clear()
     ALWAYS_BUSY.clear()
     ABS_PLUGS.clear()
+    NOTIFY["service"] = str(cfg.get("notify") or "notify").replace("notify.", "", 1)
     for pl in (cfg.get("plugs") or []):
         e = pl["entity"]
         METERED.append(e)
@@ -1392,7 +1394,7 @@ def _live_on_unknown(ph, w, t):
     msg = "%s may have just switched on: %d W on phase %s at %s. Look for what just started." % (
         cid, w, ph.upper(), time.strftime("%H:%M:%S", time.localtime(t)))
     try:
-        notify.mobile_app_iphone_cg(title="Mystery device running", message=msg)
+        service.call("notify", NOTIFY["service"], title="Mystery device running", message=msg)
     except Exception:
         pass
     persistent_notification.create(title="Mystery device running", message=msg, notification_id="appliance_watch")
@@ -3047,4 +3049,4 @@ def appliance_group(device=None, on=True):
             G["lib"].devices[k]["group"] = bool(on)
     _save()
 
-log.warning("appliance_detector loaded (marker 20261219b)")
+log.warning("appliance_detector loaded (marker 20261221a)")

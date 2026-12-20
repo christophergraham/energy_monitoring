@@ -68,9 +68,12 @@ Follow docs/BUILD_WITH_CLAUDE.md:
    then verify there are no negative hours and grey stays small. Set up the Energy dashboard with
    `tools/setup_energy_dashboard.py`.
 7. **Value:** load shifting into cheap windows, always-on hunting, a weekly report, alerts.
-8. **Optional, Nest Hub screen** (`docs/NEST_HUB.md`): copy `packages/nest_hub.yaml` and
-   `packages/nest_hub_theme.yaml`, rename the entities to the user's, run `tools/setup_nest_hub.py`,
-   then set up login-free access and the day/night cast schedule. Check every state fits at 1024 × 600
+8. **Optional, Nest Hub screen** (`docs/NEST_HUB.md`): fill in the config's `nest_hub:` section (loads with
+   kWh per run from each plug's history, the user's tariff, `rename:` for every entity that differs), run
+   `tools/generate_nest_hub.py`, copy `nest_hub.yaml`, `nest_hub_theme.yaml`, `weather_forecast.yaml` (and
+   `bill_check*.yaml` if used), restart, run `tools/setup_nest_hub.py --apply`, then set up login-free
+   access (trusted network for the Hub's IP, a non-admin display user) and the day/night cast schedule.
+   Never hand-edit the generated files: change the config or `templates/` and re-generate. Check every state fits at 1024 × 600
    before casting. Keep the wording plain (no "spare" or "headroom"), and STOP only when the battery
    will run out. Refresh the Hub with `media_player.turn_off`, never `cast.show_lovelace_view`.
 

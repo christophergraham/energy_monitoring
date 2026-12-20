@@ -3,7 +3,7 @@
 A kitchen display that answers one question at a glance: **can I run the washer, dryer or dishwasher now
 without buying expensive power later?** The screen also shows the weather, solar, house use, the battery
 and the grid. It is a Home Assistant dashboard cast to a Google Nest Hub (or any Chromecast screen), with a
-dimmed version at night.
+dark version at night.
 
 | GO | CAUTION | STOP |
 |---|---|---|
@@ -47,38 +47,61 @@ Keep wording plain: no jargon like "spare" or "headroom". The detail line under 
 
 | File | What it is |
 |---|---|
-| `dashboards/nest_hub_view.json` | The view (all cards). Built for a 1024 × 600 screen. |
-| `packages/nest_hub.yaml` | Sensors the view uses: paid grid and cost today, rain in the next 6 hours, inside temperature trend, device and Tesla status text. |
-| `packages/nest_hub_theme.yaml` | Loads card-mod, and defines the "Google Dark Theme" (day) and "Hub Night" (night) themes. |
-| `tools/setup_nest_hub.py` | Adds the day and night views to a dashboard. |
+| `templates/nest_hub_view.json`, `templates/nest_hub.yaml` | The screen and its sensors, with placeholders for the loads and tariff |
+| `tools/generate_nest_hub.py` | Fills the templates from your config's `nest_hub:` section (loads, tariff, entity renames) |
+| `dashboards/nest_hub_view.json`, `packages/nest_hub.yaml` | The generated files, here with the defaults (GloBird ZEROHERO; washer, dryer, dishwasher) |
+| `packages/nest_hub_theme.yaml` | Loads card-mod; the "Google Dark Theme" (day) and "Hub Night" (night) themes |
+| `packages/weather_forecast.yaml` | `sensor.weather_forecast_daily`: the daily forecast the weather panel reads |
+| `packages/bill_check_alert.yaml` | `binary_sensor.globird_bill_mismatch` for the alert row (needs `bill_check.yaml`; drop both if you're not with GloBird) |
+| `tools/setup_nest_hub.py` | Adds the day view and the dark night view to a dashboard |
 
-## Set it up
+## What you need
 
-1. **Install from HACS:**
-   - [card-mod](https://github.com/thomasloven/lovelace-card-mod) (frontend).
-   - [Continuously Casting Dashboards](https://github.com/b0mbays/continuously_casting_dashboards) (integration).
-2. **Copy the packages:** put `packages/nest_hub.yaml` and `packages/nest_hub_theme.yaml` in
-   `/config/packages/` (`homeassistant: packages: !include_dir_named packages` in `configuration.yaml`).
-3. **Rename entities to yours.** The view uses:
-   - **Battery:** the Sigenergy sensors (`sensor.sigen_plant_*`): battery level, battery power, PV,
-     house use, grid power, capacity.
-   - **Weather:** `weather.forecast_home`, `sensor.weather_forecast_daily`, `sensor.outside_temperature`,
-     `sensor.outside_temperature_trend`, `sensor.inside_temperature`, `sensor.inside_temperature_trend`.
-   - **Optional, from a battery planner:** `input_text.battery_plan_breakdown`,
-     `input_number.battery_export_floor_soc`, `input_number.battery_export_rate_kw`,
-     `input_number.battery_reserve_soc`, `sensor.battery_schedule_status`,
-     `binary_sensor.battery_learner_problem`.
-   - **Alerts:** `cover.garage_door`, `cover.driveway_gate`.
+**Installed** (HACS → search → download, then restart Home Assistant):
+- [card-mod](https://github.com/thomasloven/lovelace-card-mod) (frontend).
+- [Continuously Casting Dashboards](https://github.com/b0mbays/continuously_casting_dashboards) (integration).
+- A weather integration with daily and hourly forecasts (Met.no is built in).
 
-   Tariff hours and prices (GloBird ZEROHERO: free 11am–2pm, peak 4–11pm) are written into the templates.
-   Search for `11 * 60`, `16 * 60` and `0.605` to change them.
-4. **Restart Home Assistant**, then add the views:
+**Entities the screen reads.** Use `rename:` in the config for any that are called something else in your house:
+
+| What | Entities in the template | Needed for |
+|---|---|---|
+| Battery / inverter | `sensor.sigen_plant_battery_state_of_charge`, `_battery_power`, `_pv_power`, `_consumed_power`, `_grid_active_power`, `_rated_energy_capacity` | The light, the energy panel |
+| Grid meter energy | `sensor.power_meter_consumption`, `sensor.power_meter_exported` (kWh, increasing) | Cost today, paid grid today |
+| Weather | `weather.forecast_home`, `sensor.outside_temperature`, `sensor.outside_temperature_trend` | Weather panel, rain alert |
+| Inside | `sensor.inside_temperature`, `sensor.inside_temperature_trend` | Bottom row |
+| Solar today | `sensor.daily_solar_energy` | Solar line |
+| Optional | `sensor.pool_temperature`; `switch.sonoff_*` heat pump and aircons; `sensor.garage_tesla_model_y_*`; `cover.garage_door`, `cover.driveway_gate` | Bottom row, alerts. Missing ones show "offline" or nothing |
+| Optional, battery planner | `input_text.battery_plan_breakdown`, `input_number.battery_export_floor_soc`, `_export_rate_kw`, `_reserve_soc`, `sensor.battery_schedule_status`, `binary_sensor.battery_learner_problem` | Better "will it last" maths and selling text. Without them: 14 / 2 / 2 kWh night / aircon / morning, 10% reserve |
+
+**Hardware and network:** a Google Nest Hub (or any Chromecast screen) with a fixed IP address on your
+router, on the same network as Home Assistant.
+
+## Install by hand
+
+1. **Describe your screen in the config.** Add a `nest_hub:` section to `/config/energy_monitoring.yaml`
+   (copy it from `config/energy_monitoring.example.yaml`):
+   - `loads`: the appliances the light checks, with kWh per run. The 80th percentile of a day's use from
+     each one's smart plug works well.
+   - `tariff`: free, peak, feed-in and super-export hours and prices, the daily supply and any daily credit.
+   - `rename`: template entity → your entity, for everything in the table above that differs.
+2. **Generate:** `python tools/generate_nest_hub.py /path/to/energy_monitoring.yaml`. This writes
+   `dashboards/nest_hub_view.json` and `packages/nest_hub.yaml`.
+3. **Copy the packages** to `/config/packages/`: `nest_hub.yaml`, `nest_hub_theme.yaml`,
+   `weather_forecast.yaml`, and `bill_check.yaml` + `bill_check_alert.yaml` if you use them. Rename the
+   weather entity in `weather_forecast.yaml`, and put your phone's notify service in
+   `bill_check_alert.yaml`.
+4. **Restart Home Assistant.** Check that `sensor.cost_today`, `sensor.hub_battery_outlook` and
+   `sensor.weather_forecast_daily` have values.
+5. **Add the views:**
    ```
-   python tools/setup_nest_hub.py            # dry run
-   python tools/setup_nest_hub.py --apply    # adds /lovelace/nest and /lovelace/nest-night
+   python tools/setup_nest_hub.py /path/to/energy_monitoring.yaml            # dry run
+   python tools/setup_nest_hub.py /path/to/energy_monitoring.yaml --apply    # adds /lovelace/nest and /lovelace/nest-night
    ```
-5. **Let the Hub open the dashboard without logging in.** Give it a fixed IP on your router, create a
-   non-admin Home Assistant user for it, and add a trusted network for that IP only:
+   Open `/lovelace/nest?kiosk` in a browser window sized 1024 × 600 and check that it fits.
+6. **Let the Hub open the dashboard without logging in.** Create a non-admin Home Assistant user for the
+   display (Settings → People → Users), then add a trusted network for the Hub's IP only, in
+   `configuration.yaml`:
    ```yaml
    homeassistant:
      auth_providers:
@@ -90,7 +113,9 @@ Keep wording plain: no jargon like "spare" or "headroom". The detail line under 
          allow_bypass_login: true
        - type: homeassistant          # everyone else still logs in normally
    ```
-6. **Cast on a schedule.** In Continuously Casting Dashboards, add the Hub by IP with two dashboards:
+   Restart Home Assistant.
+7. **Cast on a schedule.** Settings → Devices & services → Continuously Casting Dashboards → add a device
+   (the Hub's IP) with two dashboards:
 
    | Dashboard URL | From | To |
    |---|---|---|
@@ -99,13 +124,30 @@ Keep wording plain: no jargon like "spare" or "headroom". The detail line under 
 
    It re-casts whenever the Hub drops the page (after a timer, a voice answer and so on).
 
+**To change something later** (a new appliance, a new tariff): edit the config, re-run steps 2, 3 (only
+`nest_hub.yaml`) and 5, and reload template entities (Developer tools → YAML → Template entities).
+
+## Install with Claude
+
+If you built the rest with Claude ([BUILD_WITH_CLAUDE.md](BUILD_WITH_CLAUDE.md)), it can do almost all of
+this. **You do:** install the two HACS items, give the Hub a fixed IP on your router, create the display
+user, restart Home Assistant when asked, and look at the screen. **Claude does:** finds your entities and
+fills in `rename:`, works out each load's kWh from its smart plug history, writes your tariff into the
+config, generates and copies the packages, adds the views, checks every state fits at 1024 × 600, adds the
+trusted network, and sets up the cast schedule.
+
+Start with something like: *"Set up the Nest Hub screen from docs/NEST_HUB.md. The Hub is at 192.168.1.50.
+My tariff is …, and the appliances I want on the light are the washer, dryer and dishwasher."* Then
+tell it what's unclear on the screen in plain words ("what does spare mean?"). That feedback is how
+the wording here got simple.
+
 ## Tips
 
 - **Refreshing the screen after a change:** turn the Hub off (`media_player.turn_off`). The integration
   re-casts within about a minute. Don't use `cast.show_lovelace_view` for this screen: it opens a
   different cast app that sizes the page wrong, so it doesn't fit.
 - **Don't pin the view to 1024 × 600:** it then doesn't fill the real Hub screen. Leave it fluid.
-- **The night view uses the same cards.** The Hub Night theme dims the background and white text. The
-  traffic-light colours stay as they are.
+- **The night view uses the same cards**, with black backgrounds and the whole screen at 60% brightness
+  (the cards set their own colours, so a theme alone barely dims them).
 - **Test before casting:** open `/lovelace/nest?kiosk` in a browser window sized to 1024 × 600 and
   check every state fits.
