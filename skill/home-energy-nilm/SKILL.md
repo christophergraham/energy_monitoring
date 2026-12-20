@@ -52,7 +52,8 @@ Follow docs/BUILD_WITH_CLAUDE.md:
    - variable power;
    - compressor surge;
    - burst + light;
-   - short pulse.
+   - short pulse;
+   - long runner (`long: true`: pool pump, filtration; hours-long runs, power drifts between levels).
 
    Add a fingerprint kNN vote, and a review list where the user confirms or corrects uncertain runs.
 4. **Teach:** use Find a device for each appliance, and seed fingerprints only from runs the user
@@ -67,6 +68,11 @@ Follow docs/BUILD_WITH_CLAUDE.md:
    then verify there are no negative hours and grey stays small. Set up the Energy dashboard with
    `tools/setup_energy_dashboard.py`.
 7. **Value:** load shifting into cheap windows, always-on hunting, a weekly report, alerts.
+8. **Optional, Nest Hub screen** (`docs/NEST_HUB.md`): copy `packages/nest_hub.yaml` and
+   `packages/nest_hub_theme.yaml`, rename the entities to the user's, run `tools/setup_nest_hub.py`,
+   then set up login-free access and the day/night cast schedule. Check every state fits at 1024 × 600
+   before casting. Keep the wording plain (no "spare" or "headroom"), and STOP only when the battery
+   will run out. Refresh the Hub with `media_player.turn_off`, never `cast.show_lovelace_view`.
 
 ## Pitfalls (see LEARNINGS.md)
 
@@ -74,6 +80,11 @@ Follow docs/BUILD_WITH_CLAUDE.md:
 - Greedy matching, letting the background absorb a running device, and ignoring time or rhythm all
   make detection fragile.
 - A variable-power device can become a sink that absorbs other loads. Bound it.
+- A smart plug whose reading lags, or drops to 0 for one update, makes a fake pulse on its phase. Veto
+  pulses that line up with a plug change of the same size.
+- Long runners (pumps) get dropped when a similar-sized load switches off. Mark them `long`, then replay a
+  recorded day to confirm before deploying.
+- A detected device that isn't in the Energy dashboard still counts as "untracked" there.
 - Backfilled statistics must continue the live sum. Otherwise you get a negative hour and grey on the
   Energy page.
 - 5-minute power history can't be rewritten. Only energy statistics can.

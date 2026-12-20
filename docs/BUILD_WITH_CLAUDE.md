@@ -94,6 +94,7 @@ Paste this into a new task, filling in the brackets:
 | 3. Fix mistakes | Replays the exact window, fixes the logic, checks it doesn't break other devices, deploys | Report what really happened, with the time | "At 13:02 I ran the microwave on defrost while the air fryer was on, and it got confused" |
 | 4. History | Rewrites the last few days with the improved detector | Check the Energy page | "Update the last 3 days" |
 | 5. Use it | Load shifting, always-on hunting, reports | Decide what matters to you | "What's my always-on load costing me?" |
+| 6. Nest Hub screen (optional) | Adds the kitchen screen ([NEST_HUB.md](NEST_HUB.md)), renames entities to yours, sets up casting | Install card-mod and Continuously Casting Dashboards from HACS; look at the screen and say what's unclear | "The screen says CAUTION but we're exporting, that's misleading" |
 
 ### Tips that made the difference here
 
@@ -104,6 +105,8 @@ Paste this into a new task, filling in the brackets:
   a fix, not a guess.
 - **Test before trusting.** Ask Claude to replay a known window and run the regression before each
   detector change (it's in the skill, but it's worth asking).
+- **Say when the screen's wording confuses you.** "What's spare? I won't understand that" led to plain
+  wording on the Nest Hub screen. Whoever reads it at the kitchen bench should get it in a second.
 - **Keep it in git.** Ask Claude to commit changes to your own copy of this repo as you go.
 
 ## 6. Safety notes

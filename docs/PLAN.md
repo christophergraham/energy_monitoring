@@ -55,7 +55,11 @@ Each phase ends with something that works on its own, and you can stop after any
   - `group`: look-alikes that can run together;
   - `var_lo`/`var_hi`: variable power, e.g. microwave defrost;
   - `burst_lo`/`burst_hi` + `light_lo`/`light_hi`: garage door;
+  - `levels`: power levels in W ("800,900"), for a device whose power wanders between a few levels;
+  - `long: true`: runs for hours (pool pump, filtration): no 4-hour cap, and stopping early is unlikely;
   - compressor surge is automatic for names containing fridge or freezer.
+- [ ] Put each named device in the Energy dashboard under its phase (`tools/setup_energy_dashboard.py`).
+  A detected device that isn't listed there still shows as that phase's "untracked".
 
 ## Phase 3: Test loop (repeat whenever detection is wrong)
 
@@ -80,6 +84,8 @@ Each phase ends with something that works on its own, and you can stop after any
 - Shift flexible loads into cheap windows (watch tariff caps).
 - Hunt always-on load per phase; it costs every hour.
 - Alerts for unusual patterns (fridge duty cycle up, unknown night-time loads).
+- Optional: a **Google Nest Hub screen** in the kitchen that says whether the washer, dryer or dishwasher
+  can run now without buying expensive power later ([NEST_HUB.md](NEST_HUB.md)).
 
 ## Hardware upgrades, in order of value
 
