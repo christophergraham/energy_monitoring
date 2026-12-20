@@ -37,9 +37,11 @@ Follow docs/BUILD_WITH_CLAUDE.md:
    - supply phases;
    - which plug and circuit is on which phase (verify by switching a known load);
    - tariff and its cheap or free windows.
-2. **Config + phase maths:** describe meters and plugs in `/config/energy_monitoring.yaml` (from
-   `config/energy_monitoring.example.yaml`), then generate `packages/energy_dashboard.yaml` with
-   `tools/generate.py`. It provides:
+2. **Config + phase maths:** describe the house in `config/energy_monitoring.yaml` (from
+   `config/energy_monitoring.example.yaml`): meters and plugs, `rename:` for entities that differ, `notify:`,
+   and `install:` (HA config folder, packages, views). Run `tools/doctor.py` until it's clean, then
+   `tools/install.py` (dry run, then `--apply`: it backs up, checks the config, rolls back if invalid). The
+   phase-maths package it installs provides:
    - load per phase;
    - unmetered = load − plugs;
    - untracked = unmetered − detected devices (dynamic template on `detected: true` and `phase`);
@@ -70,11 +72,14 @@ Follow docs/BUILD_WITH_CLAUDE.md:
    `tools/setup_energy_dashboard.py`.
 7. **Value:** load shifting into cheap windows, always-on hunting, a weekly report, alerts.
 8. **Optional, Nest Hub screen** (`docs/NEST_HUB.md`): fill in the config's `nest_hub:` section (loads with
-   kWh per run from each plug's history, the user's tariff, `rename:` for every entity that differs), run
-   `tools/generate_nest_hub.py`, copy `nest_hub.yaml`, `nest_hub_theme.yaml`, `weather_forecast.yaml` (and
-   `bill_check*.yaml` if used), restart, run `tools/setup_nest_hub.py --apply`, then set up login-free
-   access (trusted network for the Hub's IP, a non-admin display user) and the day/night cast schedule.
-   Never hand-edit the generated files: change the config or `templates/` and re-generate. Check every state fits at 1024 × 600
+   kWh per run from each plug's history, the user's tariff, `extra_alerts`, and the top-level `rename:` for
+   every entity that differs), add `nest_hub`, `nest_hub_theme`, `weather_forecast` (and `bill_check*` if
+   used) to `install.packages` and the `nest` / `nest_night` views to `install.views`, run
+   `tools/install.py --apply`, restart, `tools/doctor.py`, then set up login-free access (trusted network
+   for the Hub's IP, a non-admin display user) and the day/night cast schedule.
+   **Everything per-house goes in the config.** Never edit the repo's packages, templates or dashboards for
+   one house (a `git pull` would conflict or undo it), and never hand-edit installed files or views:
+   `install.py` stops on local edits. Updating = `git pull`, `install.py`, `doctor.py`. Check every state fits at 1024 × 600
    before casting. Keep the wording plain (no "spare" or "headroom"), and STOP only when the battery
    will run out. Refresh the Hub with `media_player.turn_off`, never `cast.show_lovelace_view`.
 

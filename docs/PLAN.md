@@ -22,12 +22,12 @@ Each phase ends with something that works on its own, and you can stop after any
 
 ## Phase 1: Config and phase maths
 
-- [ ] Copy `config/energy_monitoring.example.yaml` to `/config/energy_monitoring.yaml`, and fill in:
+- [ ] Copy `config/energy_monitoring.example.yaml` to `config/energy_monitoring.yaml`, and fill in:
   - your phases;
   - your house and per-phase grid sensors, and their signs;
   - each plug with its phase and kWh sensor.
-- [ ] Run `python tools/generate.py <config> -o packages/energy_dashboard.yaml`, copy it to
-  `/config/packages/`, and restart. You get:
+- [ ] Run `python tools/doctor.py <config>` (entities, units, update speed, signs), then
+  `python tools/install.py <config> --apply`, and restart when it says so. You get:
   - `sensor.phase_x_load` (grid phase + a share of solar/battery), plus kWh;
   - `sensor.phase_x_unmetered` = load − plugs on that phase;
   - `sensor.phase_x_untracked` = unmetered − detected devices (anything with `detected: true` and `phase: X`);
@@ -86,8 +86,8 @@ Each phase ends with something that works on its own, and you can stop after any
 - Alerts for unusual patterns (fridge duty cycle up, unknown night-time loads).
 - Optional: a **Google Nest Hub screen** in the kitchen that says whether the washer, dryer or dishwasher
   can run now without buying expensive power later ([NEST_HUB.md](NEST_HUB.md)):
-  - [ ] Add `nest_hub:` to the config (loads with kWh per run, tariff, entity renames).
-  - [ ] `tools/generate_nest_hub.py`, copy the Nest packages, restart, `tools/setup_nest_hub.py --apply`.
+  - [ ] Add `nest_hub:` to the config (loads with kWh per run, tariff, extra alerts), `rename:` for your entities.
+  - [ ] Add the Nest packages and views to `install:`, run `tools/install.py --apply`, restart, `tools/doctor.py`.
   - [ ] Check every state fits at 1024 × 600, then set up login-free access and the day/night cast schedule.
 
 ## Hardware upgrades, in order of value

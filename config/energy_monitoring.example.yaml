@@ -1,14 +1,19 @@
 # Energy monitoring configuration
 # ---------------------------------------------------------------------------------------------
-# One file describes your meters and plugs. It is read by:
-#   * pyscript/appliance_detector.py  (copy this file to /config/energy_monitoring.yaml)
-#   * tools/generate.py               (writes packages/energy_dashboard.yaml from it)
-#   * tools/setup_energy_dashboard.py (adds phases / plugs / detected devices to the Energy dashboard)
-#   * tools/backfill/*.py             (history replay and rewrite)
+# Everything about YOUR house goes in this one file: copy it to config/energy_monitoring.yaml (git-ignored)
+# and edit that. Never edit the repo's packages/, dashboards/ or templates/ for your house: `git pull` would
+# then conflict with, or undo, your change. Then:
+#   python tools/install.py config/energy_monitoring.yaml           # what would change (dry run)
+#   python tools/install.py config/energy_monitoring.yaml --apply   # install / update (backs up first)
+#   python tools/doctor.py  config/energy_monitoring.yaml           # check the setup
+# It is also read by pyscript/appliance_detector.py (install.py copies it to /config/energy_monitoring.yaml),
+# tools/setup_energy_dashboard.py and tools/backfill/*.py.
 #
 # This example is the 3-phase house the project was built on: Sigenergy battery (fast per-phase
 # grid meter, read over Modbus every 2 s), Huawei inverters + DTSU666 grid meter, 18 smart plugs.
 # Units: W or kW are both fine (the templates check each sensor's unit).
+
+version: 1                   # config format; tools/doctor.py tells you if a git pull needs a newer one
 
 phases: [a, b, c]            # single-phase house: [a]
 
@@ -78,9 +83,28 @@ timezone: Australia/Sydney
 # Who to tell when a watched mystery device switches on: a notify service, e.g. mobile_app_<your phone>.
 notify: notify
 
+# Entity ids used in the shared packages and views -> yours. Applied to every installed file.
+rename:
+  weather.forecast_home: weather.forecast_home              # Settings > Devices > Met.no: your weather entity
+  sensor.outside_temperature: sensor.outside_temperature
+  sensor.inside_temperature: sensor.inside_temperature
+
+# What tools/install.py puts into Home Assistant. Packages not listed are left alone.
+install:
+  ha_config: /config          # Home Assistant's config folder: /config on the HA machine, or a Samba share (Z:/)
+  packages: [energy_dashboard, appliance_discovery]
+  #   + tariff_globird, bill_check, bill_check_alert   (GloBird customers)
+  #   + nest_hub, nest_hub_theme, weather_forecast, bill_check_alert   (the Nest Hub screen, docs/NEST_HUB.md)
+  #   + grid_check   (example: two grid meters)
+  detector: true              # pyscript/appliance_detector.py
+  remove: []                  # files of yours this replaces (backed up, then removed), e.g. [packages/old_energy.yaml]
+  views: []                   # dashboard views to add or replace (others are left alone), e.g.
+  #  - {view: nest, path: nest}                        # Nest Hub day view on the Overview dashboard
+  #  - {view: nest_night, path: nest-night}            # ... and the dimmed night view
+  #  - {view: devices, path: devices, dashboard: my-energy}
+
 # Optional: the Google Nest Hub screen (docs/NEST_HUB.md). Leave out to use these defaults (GloBird ZEROHERO).
-# After changing it: python tools/generate_nest_hub.py <this file>, copy packages/nest_hub.yaml again and
-# re-run python tools/setup_nest_hub.py <this file> --apply.
+# After changing it, re-run python tools/install.py <this file> --apply.
 nest_hub:
   loads:                          # what the traffic light checks; kWh per run (80th percentile of a day's use)
     - {name: Washer, kwh: 1.1}
@@ -96,8 +120,8 @@ nest_hub:
     feed_in: {hours: [16, 23], price: 0.02}
     super_export: {hours: [18, 21], price: 0.10, cap_kwh: 15}       # extra credit on top of feed-in, or null
     credit: {amount: 1.0, hours: [18, 21], max_import_kwh_per_hour: 0.03}   # daily credit if no hour imports more, or null
-  rename:                         # entity in the template: yours
-    weather.forecast_home: weather.forecast_home
-    sensor.outside_temperature: sensor.outside_temperature
-    sensor.inside_temperature: sensor.inside_temperature
+  rename:                         # renames for the Nest Hub files only (the global rename: below applies too)
     sensor.daily_solar_energy: sensor.sigen_plant_pv_daily_generation   # Sigenergy's own daily solar kWh
+  extra_alerts: []                # more lines for the alert strip, e.g.
+  #  - when: "is_state('binary_sensor.nas', 'off') and (now() - states.binary_sensor.nas.last_changed).total_seconds() > 180"
+  #    text: "NAS not responding"

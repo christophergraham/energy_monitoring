@@ -94,14 +94,14 @@ Paste this into a new task, filling in the brackets:
 | Phase | What Claude does | What you do | Example message |
 |---|---|---|---|
 | 0. Inventory | Lists your power sensors, how often they update and their signs | Answer questions; switch a known load on so it can confirm which phase a plug is on | "Kettle on now", then "off" |
-| 1. Config + phase maths | Writes `/config/energy_monitoring.yaml`, generates the package | Restart Home Assistant when asked | "Restarted" |
+| 1. Config + phase maths | Writes `config/energy_monitoring.yaml` (your house: entities, renames, what to install), runs `tools/doctor.py`, then `tools/install.py` | Restart Home Assistant when asked | "Restarted" |
 | 1b. Energy dashboard | Nests plugs and devices under phases, adds losses | Check the Energy page, and say if there's grey or double counting | "There's grey in the 12:00 bar, what is it?" |
-| 2. Detector + Devices page | Installs pyscript files and the Devices view | Install pyscript from HACS (tick both options); open the Devices page | "Pyscript is installed" |
+| 2. Detector + Devices page | Installs the detector and the Devices view (`install.py`) | Install pyscript from HACS (tick both options); open the Devices page | "Pyscript is installed" |
 | 2b. Teach it | Watches the readings while you switch things | Use **Find a device**, one appliance at a time, and say what you're doing | "Toaster both sides on now… one side… off" |
 | 3. Fix mistakes | Replays the exact window, fixes the logic, checks it doesn't break other devices, deploys | Report what really happened, with the time | "At 13:02 I ran the microwave on defrost while the air fryer was on, and it got confused" |
 | 4. History | Rewrites the last few days with the improved detector | Check the Energy page | "Update the last 3 days" |
 | 5. Use it | Load shifting, always-on hunting, reports | Decide what matters to you | "What's my always-on load costing me?" |
-| 6. Nest Hub screen (optional) | Fills in the config's `nest_hub:` section (your entities, tariff, each appliance's kWh from its plug), generates and installs the screen ([NEST_HUB.md](NEST_HUB.md)), checks it fits, adds the trusted network and the day/night cast schedule | Install card-mod and Continuously Casting Dashboards from HACS; give the Hub a fixed IP; create a display user; restart when asked; say what's unclear on the screen | "Set up the Nest Hub screen. The Hub is at 192.168.1.50", then "The screen says CAUTION but we're exporting, that's misleading" |
+| 6. Nest Hub screen (optional) | Fills in the config's `nest_hub:` section (your entities, tariff, each appliance's kWh from its plug), installs the screen with `install.py` ([NEST_HUB.md](NEST_HUB.md)), checks it fits, adds the trusted network and the day/night cast schedule | Install card-mod and Continuously Casting Dashboards from HACS; give the Hub a fixed IP; create a display user; restart when asked; say what's unclear on the screen | "Set up the Nest Hub screen. The Hub is at 192.168.1.50", then "The screen says CAUTION but we're exporting, that's misleading" |
 
 ### Tips that made the difference here
 
@@ -115,6 +115,9 @@ Paste this into a new task, filling in the brackets:
 - **Say when the screen's wording confuses you.** "What's spare? I won't understand that" led to plain
   wording on the Nest Hub screen. Whoever reads it at the kitchen bench should get it in a second.
 - **Keep it in git.** Ask Claude to commit changes to your own copy of this repo as you go.
+- **Your house goes in the config only.** Ask Claude to put every change for your house (entity names,
+  tariff, extra alerts, which views) in `config/energy_monitoring.yaml`, never in the repo's shared files.
+  Then updating is `git pull` and *"run install.py and doctor.py"*, and nothing of yours is lost.
 
 ## 6. Safety notes
 

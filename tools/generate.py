@@ -1,6 +1,9 @@
-"""Write packages/energy_dashboard.yaml from config/energy_monitoring.yaml.
+"""Build the phase-maths package (energy_dashboard.yaml) from your config.
 
-    python tools/generate.py config/energy_monitoring.yaml [-o packages/energy_dashboard.yaml]
+    python tools/generate.py config/energy_monitoring.yaml [-o build/packages/energy_dashboard.yaml]
+
+Usually you don't run this directly: tools/build.py and tools/install.py call it. The repo's
+packages/energy_dashboard.yaml is the example output (python tools/build.py --examples).
 
 Creates, for each phase X:
     sensor.phase_X_load        grid on that phase + an equal share of what solar/battery supply
@@ -10,6 +13,7 @@ plus sensor.house_untracked_power, sensor.grid_power_import and sensor.battery_a
 and (create_energy_sensors: true) Riemann kWh sensors for the Energy dashboard.
 """
 import argparse
+import os
 import sys
 
 import yaml
@@ -133,14 +137,15 @@ def build(cfg, src):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
-    ap.add_argument("-o", "--out", default="packages/energy_dashboard.yaml")
+    ap.add_argument("-o", "--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "packages", "energy_dashboard.yaml"))
     a = ap.parse_args()
     cfg = yaml.safe_load(open(a.config))
     text = build(cfg, a.config)
     if a.out == "-":
         sys.stdout.write(text)
     else:
-        open(a.out, "w").write(text)
+        os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+        open(a.out, "w", encoding="utf-8", newline="\n").write(text)
         print("wrote", a.out)
 
 

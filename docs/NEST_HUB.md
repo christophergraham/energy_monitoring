@@ -48,12 +48,12 @@ Keep wording plain: no jargon like "spare" or "headroom". The detail line under 
 | File | What it is |
 |---|---|
 | `templates/nest_hub_view.json`, `templates/nest_hub.yaml` | The screen and its sensors, with placeholders for the loads and tariff |
-| `tools/generate_nest_hub.py` | Fills the templates from your config's `nest_hub:` section (loads, tariff, entity renames) |
-| `dashboards/nest_hub_view.json`, `packages/nest_hub.yaml` | The generated files, here with the defaults (GloBird ZEROHERO; washer, dryer, dishwasher) |
+| `tools/generate_nest_hub.py` | Fills the templates from your config's `nest_hub:` section (loads, tariff, extra alerts) and `rename:` |
+| `dashboards/nest_hub_view.json`, `packages/nest_hub.yaml` | Example output with the defaults (GloBird ZEROHERO; washer, dryer, dishwasher). Yours is built by `tools/install.py` |
 | `packages/nest_hub_theme.yaml` | Loads card-mod; the "Google Dark Theme" (day) and "Hub Night" (night) themes |
 | `packages/weather_forecast.yaml` | `sensor.weather_forecast_daily`: the daily forecast the weather panel reads |
 | `packages/bill_check_alert.yaml` | `binary_sensor.globird_bill_mismatch` for the alert row (needs `bill_check.yaml`; drop both if you're not with GloBird) |
-| `tools/setup_nest_hub.py` | Adds the day view and the dark night view to a dashboard |
+| `tools/install.py` | Installs the packages and adds the day view and the dark night view (listed under `install:`) |
 
 ## What you need
 
@@ -81,26 +81,30 @@ router, on the same network as Home Assistant.
 
 ## Install by hand
 
-1. **Describe your screen in the config.** Add a `nest_hub:` section to `/config/energy_monitoring.yaml`
-   (copy it from `config/energy_monitoring.example.yaml`):
+1. **Describe your screen in the config** (`config/energy_monitoring.yaml`; see the README's Install section
+   for the config and tools). Fill in the `nest_hub:` section (copy it from `config/energy_monitoring.example.yaml`):
    - `loads`: the appliances the light checks, with kWh per run. The 80th percentile of a day's use from
      each one's smart plug works well.
    - `tariff`: free, peak, feed-in and super-export hours and prices, the daily supply and any daily credit.
-   - `rename`: template entity → your entity, for everything in the table above that differs.
-2. **Generate:** `python tools/generate_nest_hub.py /path/to/energy_monitoring.yaml`. This writes
-   `dashboards/nest_hub_view.json` and `packages/nest_hub.yaml`.
-3. **Copy the packages** to `/config/packages/`: `nest_hub.yaml`, `nest_hub_theme.yaml`,
-   `weather_forecast.yaml`, and `bill_check.yaml` + `bill_check_alert.yaml` if you use them. Rename the
-   weather entity in `weather_forecast.yaml`, and put your phone's notify service in
-   `bill_check_alert.yaml`.
-4. **Restart Home Assistant.** Check that `sensor.cost_today`, `sensor.hub_battery_outlook` and
-   `sensor.weather_forecast_daily` have values.
-5. **Add the views:**
+   - `extra_alerts`: your own lines for the alert strip, each a Jinja test and the text to show, e.g. a NAS
+     that has stopped answering.
+   Put your entity names in the top-level `rename:` (template entity → yours) for everything in the table
+   above that differs, and your phone in `notify:`.
+2. **Say what to install.** Under `install:`, add the packages `nest_hub`, `nest_hub_theme`,
+   `weather_forecast` (and `bill_check`, `bill_check_alert` if you're with GloBird), and the views:
+   ```yaml
+   install:
+     packages: [energy_dashboard, appliance_discovery, nest_hub, nest_hub_theme, weather_forecast]
+     views:
+       - {view: nest, path: nest}               # /lovelace/nest
+       - {view: nest_night, path: nest-night}   # /lovelace/nest-night
    ```
-   python tools/setup_nest_hub.py /path/to/energy_monitoring.yaml            # dry run
-   python tools/setup_nest_hub.py /path/to/energy_monitoring.yaml --apply    # adds /lovelace/nest and /lovelace/nest-night
-   ```
-   Open `/lovelace/nest?kiosk` in a browser window sized 1024 × 600 and check that it fits.
+3. **Install:** `python tools/install.py config/energy_monitoring.yaml` (dry run), then `--apply`. Restart
+   Home Assistant when it says so (`--restart` does it for you).
+4. **Check:** `python tools/doctor.py config/energy_monitoring.yaml` checks card-mod, the casting integration and
+   that the `hub_*` sensors have values. Then open `/lovelace/nest?kiosk` in a browser window sized
+   1024 × 600 and check that it fits.
+5. (Steps 6 and 7 below are done once, in Home Assistant.)
 6. **Let the Hub open the dashboard without logging in.** Create a non-admin Home Assistant user for the
    display (Settings → People → Users), then add a trusted network for the Hub's IP only, in
    `configuration.yaml`:
@@ -126,8 +130,9 @@ router, on the same network as Home Assistant.
 
    It re-casts whenever the Hub drops the page (after a timer, a voice answer and so on).
 
-**To change something later** (a new appliance, a new tariff): edit the config, re-run steps 2, 3 (only
-`nest_hub.yaml`) and 5, and reload template entities (Developer tools → YAML → Template entities).
+**To change something later** (a new appliance, a new tariff, an extra alert): edit the config and run
+`python tools/install.py config/energy_monitoring.yaml --apply`. Don't edit the view in the dashboard editor:
+the next install would stop and ask before overwriting it (put the change in the config instead).
 
 ## Install with Claude
 
@@ -135,7 +140,7 @@ If you built the rest with Claude ([BUILD_WITH_CLAUDE.md](BUILD_WITH_CLAUDE.md))
 this. **You do:** install the two HACS items, give the Hub a fixed IP on your router, create the display
 user, restart Home Assistant when asked, and look at the screen. **Claude does:** finds your entities and
 fills in `rename:`, works out each load's kWh from its smart plug history, writes your tariff into the
-config, generates and copies the packages, adds the views, checks every state fits at 1024 × 600, adds the
+config, runs the checker and the installer, checks every state fits at 1024 × 600, adds the
 trusted network, and sets up the cast schedule.
 
 Start with something like: *"Set up the Nest Hub screen from docs/NEST_HUB.md. The Hub is at 192.168.1.50.

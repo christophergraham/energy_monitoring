@@ -1,7 +1,10 @@
 """Build the Nest Hub screen from the config: the dashboard view and the sensors package it uses.
 
     python tools/generate_nest_hub.py config/energy_monitoring.yaml
-        -> dashboards/nest_hub_view.json and packages/nest_hub.yaml
+        -> build/views/nest_hub_view.json and build/packages/nest_hub.yaml
+
+Usually you don't run this directly: tools/build.py and tools/install.py call it. The repo's
+dashboards/nest_hub_view.json and packages/nest_hub.yaml are the example output (tools/build.py --examples).
 
 The config's optional `nest_hub:` section sets the loads on the traffic light, the tariff (free, peak,
 feed-in and super-export windows and prices) and entity renames. Anything left out keeps the defaults
@@ -33,6 +36,8 @@ DEFAULTS = {
         "credit": {"amount": 1.0, "hours": [18, 21], "max_import_kwh_per_hour": 0.03},  # daily credit (ZeroHero)
     },
     "rename": {},                        # {entity id in the template: your entity id}
+    # extra lines in the alert strip: {when: a Jinja test (no braces), text: what to show}
+    "extra_alerts": [],
 }
 
 
@@ -85,6 +90,15 @@ def values(c):
     }
 
 
+def alerts_jinja(alerts):
+    """The config's extra_alerts as Jinja that adds to the alert list (al.l), JSON-escaped for the view."""
+    out = ""
+    for a in alerts or []:
+        text = str(a["text"]).replace("\\", "").replace("'", "\\'")
+        out += "{%%- if %s -%%}{%%- set al.l = al.l + ['%s'] -%%}{%%- endif -%%}\n" % (a["when"].strip(), text)
+    return json.dumps(out, ensure_ascii=False)[1:-1]
+
+
 def fill(text, vals, rename):
     for k, v in vals.items():
         text = text.replace("@%s@" % k, str(v))
@@ -96,11 +110,19 @@ def fill(text, vals, rename):
 
 
 def build(config_path=None):
-    cfg = yaml.safe_load(open(config_path, encoding="utf-8")) if config_path else {}
-    c = merge(DEFAULTS, (cfg or {}).get("nest_hub"))
+    """(view, package text) for a config file (or a config dict). The config's top-level `rename:` applies too;
+    nest_hub.rename wins where both name the same entity."""
+    if isinstance(config_path, dict):
+        cfg = config_path
+    else:
+        cfg = yaml.safe_load(open(config_path, encoding="utf-8")) if config_path else {}
+    cfg = cfg or {}
+    c = merge(DEFAULTS, cfg.get("nest_hub"))
+    rename = dict(cfg.get("rename") or {}, **(c["rename"] or {}))
     vals = values(c)
-    view = json.loads(fill(open(os.path.join(ROOT, "templates", "nest_hub_view.json"), encoding="utf-8").read(), vals, c["rename"]))
-    pkg = fill(open(os.path.join(ROOT, "templates", "nest_hub.yaml"), encoding="utf-8").read(), vals, c["rename"])
+    vals["EXTRA_ALERTS"] = alerts_jinja(c.get("extra_alerts"))
+    view = json.loads(fill(open(os.path.join(ROOT, "templates", "nest_hub_view.json"), encoding="utf-8").read(), vals, rename))
+    pkg = fill(open(os.path.join(ROOT, "templates", "nest_hub.yaml"), encoding="utf-8").read(), vals, rename)
     return view, pkg
 
 
@@ -115,9 +137,11 @@ def darken(view):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config", nargs="?", help="energy_monitoring.yaml (optional: defaults without it)")
-    ap.add_argument("--view", default=os.path.join(ROOT, "dashboards", "nest_hub_view.json"))
-    ap.add_argument("--package", default=os.path.join(ROOT, "packages", "nest_hub.yaml"))
+    ap.add_argument("--view", default=os.path.join(ROOT, "build", "views", "nest_hub_view.json"))
+    ap.add_argument("--package", default=os.path.join(ROOT, "build", "packages", "nest_hub.yaml"))
     a = ap.parse_args()
+    for p in (a.view, a.package):
+        os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
     view, pkg = build(a.config)
     json.dump(view, open(a.view, "w", encoding="utf-8", newline="\n"), indent=1, ensure_ascii=False)
     open(a.package, "w", encoding="utf-8", newline="\n").write(pkg)

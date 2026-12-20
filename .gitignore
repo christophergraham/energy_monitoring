@@ -15,3 +15,7 @@ appliance_library.json
 battery_learner_data.json
 __pycache__/
 *.bak*
+
+# your house: config and build output (tools/build.py, tools/install.py)
+config/energy_monitoring.yaml
+build/

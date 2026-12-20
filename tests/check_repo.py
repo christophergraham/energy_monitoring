@@ -7,6 +7,8 @@
    packages/energy_dashboard.yaml, packages/nest_hub.yaml, dashboards/nest_hub_view.json.
 3. The detector engine runs offline: a simulated kettle run is detected and switched off again.
 4. The YAML packages and dashboards parse.
+5. tools/build.py builds a full install (rename, notify, extra alerts, views) and tools/install.py installs it
+   into an empty folder, then finds nothing to do, then refuses to overwrite a file edited by hand.
 No Home Assistant connection is needed."""
 import glob
 import json
@@ -74,6 +76,56 @@ for f in sorted(glob.glob(os.path.join(ROOT, "packages", "*.yaml")) + glob.glob(
     except Exception as e:
         ok, err = False, str(e)[:200]
     check("parses " + os.path.relpath(f, ROOT), ok, err)
+
+# 5. build + install round trip (offline: no HA_TOKEN, so no views / config check)
+from build import build as full_build  # noqa: E402
+with tempfile.TemporaryDirectory() as td:
+    c = yaml.safe_load(text(cfg))
+    c["rename"] = {"weather.forecast_home": "weather.forecast_test"}
+    c["notify"] = "mobile_app_test"
+    c.setdefault("nest_hub", {})["extra_alerts"] = [{"when": "is_state('binary_sensor.nas', 'off')", "text": "NAS isn't responding — check it"}]
+    ha_dir = os.path.join(td, "ha")
+    os.makedirs(os.path.join(ha_dir, "packages"))
+    open(os.path.join(ha_dir, "configuration.yaml"), "w").write("homeassistant:\n  packages: !include_dir_named packages\n")
+    c["install"] = {"ha_config": ha_dir, "packages": ["energy_dashboard", "appliance_discovery", "nest_hub", "nest_hub_theme",
+                                                       "weather_forecast", "bill_check_alert"],
+                    "views": [{"view": "nest"}, {"view": "nest_night", "path": "night"}, {"view": "devices"}]}
+    cp = os.path.join(td, "energy_monitoring.yaml")
+    yaml.safe_dump(c, open(cp, "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+    files, views, _ = full_build(cp)
+    check("build: rename reaches packages and views", "weather.forecast_test" in files["packages/weather_forecast.yaml"]
+          and "weather.forecast_home" not in json.dumps(views))
+    check("build: notify reaches the alert", "notify.mobile_app_test" in files["packages/bill_check_alert.yaml"])
+    def contents(o):
+        if isinstance(o, dict):
+            return sum((contents(v) for v in o.values()), [o["content"]] if isinstance(o.get("content"), str) else [])
+        return sum((contents(v) for v in o), []) if isinstance(o, list) else []
+    want = "['NAS isn\\'t responding — check it']"
+    check("build: extra alert in the Nest view", any(want in t for t in contents(views[0]["view"])))
+    check("build: night view is dark", "brightness(0.6)" in json.dumps(views[1]["view"]) and views[1]["view"]["path"] == "night")
+    for rel, t in files.items():
+        if rel.endswith(".yaml"):
+            try:
+                yaml.safe_load(t)
+                ok = True
+            except Exception:
+                ok = False
+            check("build: %s parses" % rel, ok)
+    env = {k: v for k, v in os.environ.items() if k not in ("HA_TOKEN", "HA_URL")}
+    run = lambda *x: subprocess.run([sys.executable, os.path.join(ROOT, "tools", "install.py"), cp] + list(x),
+                                    capture_output=True, text=True, env=env, encoding="utf-8")
+    r = run("--apply")
+    check("install: first install", r.returncode == 0 and os.path.exists(os.path.join(ha_dir, "packages", "nest_hub.yaml"))
+          and os.path.exists(os.path.join(ha_dir, "pyscript", "appliance_detector.py")), r.stdout[-400:] + r.stderr[-400:])
+    r = run("--apply")
+    check("install: second run has nothing to do", r.returncode == 0 and "up to date" in r.stdout, r.stdout[-400:] + r.stderr[-400:])
+    open(os.path.join(ha_dir, "packages", "nest_hub.yaml"), "a").write("# my edit\n")
+    r = run("--apply")
+    check("install: refuses to overwrite a hand edit", r.returncode == 1 and "CHANGED IN HA" in r.stdout, r.stdout[-400:])
+    r = run("--apply", "--force")
+    bk = glob.glob(os.path.join(ha_dir, "energy_monitoring_backups", "*", "packages", "nest_hub.yaml"))
+    check("install: --force backs up then overwrites", r.returncode == 0 and bk and "# my edit" in text(bk[0])
+          and "# my edit" not in text(os.path.join(ha_dir, "packages", "nest_hub.yaml")), r.stdout[-400:] + r.stderr[-400:])
 
 print("\n%d problem(s)" % len(fails) if fails else "\nall good")
 sys.exit(1 if fails else 0)

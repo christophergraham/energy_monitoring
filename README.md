@@ -69,17 +69,18 @@ sequenceDiagram
 
 | Path | What it is |
 |---|---|
-| `config/energy_monitoring.example.yaml` | **Start here.** Your meters, phases and plugs, in one file. |
+| `config/energy_monitoring.example.yaml` | **Start here.** Copy to `config/energy_monitoring.yaml` (git-ignored): your meters, phases, plugs, renames and what to install, in one file. |
 | `pyscript/appliance_detector.py` | The detector: a pyscript app. The engine (between `ENGINE START/END`) is plain Python, shared with the offline tools. |
-| `packages/energy_dashboard.yaml` | Phase load, unmetered and untracked, and battery & inverter losses (+ kWh sensors). **Generated** from the config by `tools/generate.py`. |
+| `packages/energy_dashboard.yaml` | Phase load, unmetered and untracked, and battery & inverter losses (+ kWh sensors). **Generated** from the config: the repo copy is example output, yours is built by `tools/install.py`. |
 | `packages/appliance_discovery.yaml` | Helpers and scripts behind the Devices page |
 | `packages/grid_check.yaml` | Example: cross-checking two grid meters, and estimating a plug's power from its phase when it drops out |
 | `packages/tariff_globird.yaml`, `bill_check.yaml` | Example tariff (GloBird ZEROHERO) and daily bill check. Replace with your retailer's, or drop them. |
 | `dashboards/devices_view.yaml` (+ `.json`) | The **Devices** view, using built-in cards only |
-| `dashboards/nest_hub_view.json`, `packages/nest_hub.yaml` | The **Google Nest Hub screen**: can I run the washer, dryer or dishwasher now? **Generated** from `templates/` and the config by `tools/generate_nest_hub.py`. See [docs/NEST_HUB.md](docs/NEST_HUB.md) |
+| `dashboards/nest_hub_view.json`, `packages/nest_hub.yaml` | The **Google Nest Hub screen**: can I run the washer, dryer or dishwasher now? **Generated** from `templates/` and the config (repo copy = example output). See [docs/NEST_HUB.md](docs/NEST_HUB.md) |
 | `packages/nest_hub_theme.yaml`, `weather_forecast.yaml`, `bill_check_alert.yaml` | What the Nest Hub screen also needs: card-mod and the day/night themes, the daily forecast sensor, and the bill-mismatch alert |
-| `tests/check_repo.py`, `.github/workflows/check.yml` | Checks run on every push: everything compiles, generated files match their generators, the engine detects a simulated kettle |
-| `tools/` | Generator, Energy-dashboard and Nest Hub setup, replay/test and history backfill (see below) |
+| `tools/install.py`, `tools/doctor.py` | **Install / update** everything from your config (dry run, backups, config check, rollback), and **check** a setup (entities, units, update speed, signs, plug phases, installed versions) |
+| `tests/check_repo.py`, `.github/workflows/check.yml` | Checks run on every push: everything compiles, generated files match their generators, the engine detects a simulated kettle, a full install round trip |
+| `tools/` | Build, install and check; Energy-dashboard setup; replay/test and history backfill (see below) |
 | `examples/library.example.json` | Example device library: device types and taught fingerprints |
 | `docs/` | `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `INTEGRATIONS.md` (what to install and set up), `LEARNINGS.md` (what worked and why), `NEST_HUB.md` (the kitchen screen) |
 | `CHANGELOG.md` | How the detector evolved, and which real mistake each step fixed |
@@ -94,7 +95,7 @@ sequenceDiagram
 | **Meters** | A per-phase power reading every 5 s or faster (whole-house on a single-phase supply); smart plugs help. See [docs/METERS.md](docs/METERS.md) | A battery/inverter integration (battery level and power, solar, house use, grid power) and grid import/export energy sensors |
 | **From HACS** | *Pyscript* (integration) | *card-mod* (frontend), *Continuously Casting Dashboards* (integration) |
 | **Other** | | A weather integration (e.g. Met.no); a Google Nest Hub or other Chromecast screen with a fixed IP; optionally a battery planner (see [docs/NEST_HUB.md](docs/NEST_HUB.md)) |
-| **On your computer** | Python 3.10+ and `pip install -r tools/requirements.txt` (for the generators and setup scripts), a long-lived access token (profile → Security) | same |
+| **On your computer** | Python 3.10+ and `pip install -r tools/requirements.txt` (for the installer and checker), a long-lived access token (profile → Security), and access to Home Assistant's config folder (the *Samba share* add-on, or run the tools on the HA machine) | same |
 | **Before you start** | A Home Assistant backup (Settings → System → Backups) | same |
 
 **Integrations:** [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) lists every integration this reads from
@@ -104,7 +105,7 @@ whether you need it, and how to install and set it up, by hand or with Claude.
 There are two ways to install:
 
 - **With Claude** (no coding): connect Claude to your Home Assistant, add the skill, and follow the plan by
-  chatting. Claude writes the config, runs the generators, installs the files, tunes detection, and sets up
+  chatting. Claude writes the config, runs the checker and the installer, tunes detection, and sets up
   the Nest Hub screen. See [docs/BUILD_WITH_CLAUDE.md](docs/BUILD_WITH_CLAUDE.md). You still install the
   HACS items yourself, restart Home Assistant when asked, and switch appliances on and off while it learns.
 - **By hand:** the steps below.
@@ -113,31 +114,53 @@ There are two ways to install:
 
 1. **pyscript:** HACS → install *Pyscript* → Settings → Devices & services → Add integration → *Pyscript*.
    Tick **Allow all imports** and **Access hass as a global variable** (the detector uses both: the history
-   scan reads the recorder directly).
-2. **Config:** copy `config/energy_monitoring.example.yaml` to `/config/energy_monitoring.yaml` and describe
-   your meters and plugs (entity ids, phase of each plug, signs). Every key is explained in the file.
-3. **Phase maths:** on your computer, run `pip install -r tools/requirements.txt`, then
-   `python tools/generate.py /path/to/energy_monitoring.yaml -o packages/energy_dashboard.yaml`.
-   Make sure packages are enabled in `configuration.yaml` (`homeassistant: packages: !include_dir_named packages`),
-   then copy `packages/energy_dashboard.yaml` and `packages/appliance_discovery.yaml` to `/config/packages/`.
-4. **Detector:** copy `pyscript/appliance_detector.py` to `/config/pyscript/`. Restart Home Assistant once for the
-   packages. After that, pyscript reloads by itself when the file changes.
+   scan reads the recorder directly). Make sure packages are enabled in `configuration.yaml`
+   (`homeassistant: packages: !include_dir_named packages`).
+2. **On your computer:** clone this repo, `pip install -r tools/requirements.txt`, and set `HA_URL` and
+   `HA_TOKEN` (a long-lived access token: profile → Security). Map Home Assistant's config folder (the
+   *Samba share* add-on) or run the tools on the Home Assistant machine itself.
+3. **Config:** copy `config/energy_monitoring.example.yaml` to `config/energy_monitoring.yaml` and describe
+   your meters and plugs (entity ids, phase of each plug, signs), your entity names (`rename:`) and what to
+   install (`install:`). Every key is explained in the file.
+4. **Check it:** `python tools/doctor.py config/energy_monitoring.yaml`. It reports missing entities, wrong
+   units, slow meters and flipped signs before anything is installed.
+5. **Install:** `python tools/install.py config/energy_monitoring.yaml` shows what it would change;
+   add `--apply` to do it. It backs up whatever it replaces, asks Home Assistant to check the configuration
+   (and puts everything back if it's invalid), reloads, and tells you if a restart is needed. It installs the
+   phase-maths package, the Devices page helpers, the detector and your config; the Nest Hub screen and the
+   Devices view too if `install:` lists them.
    Check: `sensor.phase_a_load` etc. add up to your house use, and `sensor.appliance_unknown_now` updates every
-   5 s. If the config can't be read, the log says so.
-5. **Devices page:** open a dashboard → Edit → ⋮ → Raw configuration editor, and add the view from
-   `dashboards/devices_view.yaml` under `views:`.
+   5 s. `python tools/doctor.py config/energy_monitoring.yaml --plugs` checks each plug's phase once appliances
+   have run.
 6. **Energy dashboard:** wait an hour for the first statistics, then run
-   `python tools/setup_energy_dashboard.py config.yaml` to see the layout it proposes, and add `--apply` to
-   save it. See below.
+   `python tools/setup_energy_dashboard.py config/energy_monitoring.yaml` to see the layout it proposes, and
+   add `--apply` to save it. See below.
 7. **Teach it:** on the Devices page, use **Find a device** for each appliance (Start, switch it on and
    off, Stop, name it). Then answer **Check recent detections** now and then.
 8. **Optional, Google Nest Hub screen:** a traffic light for the washer, dryer and dishwasher, plus solar,
    battery and grid at a glance, cast to a Nest Hub with a dark night version. In short: add a `nest_hub:`
-   section to your config (loads, tariff, entity renames), run `python tools/generate_nest_hub.py config.yaml`,
-   copy the four Nest packages, restart, run `python tools/setup_nest_hub.py config.yaml --apply`, then set
-   up login-free access and the casting schedule. Full steps in [docs/NEST_HUB.md](docs/NEST_HUB.md).
+   section (loads, tariff, extra alerts), add the Nest packages and views to `install:`, run `install.py`
+   again, then set up login-free access and the casting schedule. Full steps in [docs/NEST_HUB.md](docs/NEST_HUB.md).
 
    ![Nest Hub screen](docs/img/nest_hub.png)
+
+### Updating, and keeping your changes
+
+Your house lives in `config/energy_monitoring.yaml` only; the repo's `packages/`, `dashboards/`, `templates/`
+and `pyscript/` are shared code. To update:
+
+```bash
+git pull
+python tools/install.py config/energy_monitoring.yaml            # what changed
+python tools/install.py config/energy_monitoring.yaml --apply
+python tools/doctor.py  config/energy_monitoring.yaml
+```
+
+`install.py` remembers what it wrote (`/config/energy_monitoring_backups/manifest.json`). If a file or
+dashboard view was changed in Home Assistant since then, it stops and lists it rather than overwrite your
+edit: look with `--diff`, move what you want to keep into the config (`rename:`, `nest_hub:`, `install:`),
+then re-run with `--force`. Every replaced file is backed up first under `/config/energy_monitoring_backups/`.
+Files and views not listed under `install:` are never touched.
 
 ## Energy dashboard layout
 
@@ -175,14 +198,15 @@ LEARNINGS.md about backfilled statistics.
 pip install -r tools/requirements.txt
 export HA_URL=http://homeassistant.local:8123
 export HA_TOKEN=...                 # long-lived access token (profile → Security). Never commit it.
-export EM_CONFIG=/path/to/energy_monitoring.yaml
+export EM_CONFIG=config/energy_monitoring.yaml
 # copy /config/appliance_library.json to data/library.json so the tools know your devices
 
-python tools/generate.py $EM_CONFIG -o packages/energy_dashboard.yaml     # phase maths package
+python tools/doctor.py $EM_CONFIG [--plugs]                               # check the setup (read-only)
+python tools/install.py $EM_CONFIG [--diff] [--apply]                     # install / update from the config
+python tools/build.py $EM_CONFIG                                          # just build into build/ to look at
 python tools/setup_energy_dashboard.py $EM_CONFIG [--apply]               # Energy dashboard layout
-python tools/generate_nest_hub.py $EM_CONFIG                              # Nest Hub view + sensors package
-python tools/setup_nest_hub.py $EM_CONFIG [--apply]                       # Nest Hub day + night views
 python tests/check_repo.py                                                # what GitHub checks on every push
+python tools/build.py --examples                                          # maintainers: refresh example output
 
 # something was detected wrong at 12:40 on phase B? see exactly what the detector decides:
 python tools/replay/story.py --phase b --start "2026-11-29 12:25" --end "2026-11-29 13:10"

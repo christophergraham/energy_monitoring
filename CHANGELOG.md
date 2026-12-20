@@ -3,6 +3,25 @@
 The detector was built and tested live over a few days in November 2026. Each step was a response to a real
 mistake in the house. See docs/LEARNINGS.md for why.
 
+## 2026-12-21 (evening): your house in the config only; installer and checker
+- **Split:** everything per-house now lives in `config/energy_monitoring.yaml` (git-ignored): a global
+  `rename:` applied to every installed file and view, `notify:`, `nest_hub.extra_alerts` (your own alert
+  lines), and `install:` (where Home Assistant's config is, which packages and views). The repo's packages,
+  dashboards and templates are shared code and example output, so `git pull` no longer clashes with your
+  changes.
+- **`tools/install.py`:** builds everything from the config and installs it. Dry run by default; backs up
+  whatever it replaces; records what it wrote and refuses to overwrite a file or dashboard view edited in Home
+  Assistant since (unless `--force`); asks Home Assistant to check the configuration and puts everything back
+  if it's invalid; reloads, or says when a restart is needed.
+- **`tools/doctor.py`:** checks a setup without changing anything: config, every entity exists and is in W/kW,
+  how often the per-phase meters update, whether the grid / solar / battery / house signs add up, each plug's
+  phase from history (`--plugs`), whether the installed files and the running detector match the repo, and
+  the Nest Hub prerequisites.
+- **`tools/build.py`:** the build both use; `--examples` refreshes the repo's example output. The generators
+  now write to `build/` by default, never to the repo's files.
+- **Checks on every push** now include a full install round trip into an empty folder (install, nothing to
+  do the second time, refuse a hand edit, back up and overwrite with `--force`).
+
 ## 2026-12-21 (later): configurable Nest Hub screen, checks on every push
 - **Nest Hub screen from the config:** a `nest_hub:` section (loads, tariff hours and prices, super export,
   daily credit, entity renames) and `tools/generate_nest_hub.py`, which fills `templates/` to produce the
