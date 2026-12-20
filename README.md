@@ -76,9 +76,10 @@ sequenceDiagram
 | `packages/grid_check.yaml` | Example: cross-checking two grid meters, and estimating a plug's power from its phase when it drops out |
 | `packages/tariff_globird.yaml`, `bill_check.yaml` | Example tariff (GloBird ZEROHERO) and daily bill check. Replace with your retailer's, or drop them. |
 | `dashboards/devices_view.yaml` (+ `.json`) | The **Devices** view, using built-in cards only |
-| `tools/` | Generator, Energy-dashboard setup, replay/test and history backfill (see below) |
+| `dashboards/nest_hub_view.json`, `packages/nest_hub.yaml`, `packages/nest_hub_theme.yaml` | The **Google Nest Hub screen**: can I run the washer, dryer or dishwasher now? See [docs/NEST_HUB.md](docs/NEST_HUB.md) |
+| `tools/` | Generator, Energy-dashboard and Nest Hub setup, replay/test and history backfill (see below) |
 | `examples/library.example.json` | Example device library: device types and taught fingerprints |
-| `docs/` | `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `LEARNINGS.md` (what worked and why) |
+| `docs/` | `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `LEARNINGS.md` (what worked and why), `NEST_HUB.md` (the kitchen screen) |
 | `CHANGELOG.md` | How the detector evolved, and which real mistake each step fixed |
 
 ## Install
@@ -110,6 +111,11 @@ supply, whole-house) power reading that updates every 5 s or faster, and ideally
    save it. See below.
 7. **Teach it:** on the Devices page, use **Find a device** for each appliance (Start, switch it on and
    off, Stop, name it). Then answer **Check recent detections** now and then.
+8. **Optional, Google Nest Hub screen:** a traffic light for the washer, dryer and dishwasher, plus solar,
+   battery and grid at a glance, cast to a Nest Hub with a dimmed night version. See
+   [docs/NEST_HUB.md](docs/NEST_HUB.md).
+
+   ![Nest Hub screen](docs/img/nest_hub_go.png)
 
 ## Energy dashboard layout
 

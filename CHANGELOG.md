@@ -3,6 +3,18 @@
 The detector was built and tested live over a few days in November 2026. Each step was a response to a real
 mistake in the house. See docs/LEARNINGS.md for why.
 
+## 2026-12-21: detector fixes, bill check trickle, Nest Hub screen
+- **Detector v37–v41** (below): fake pulses from lagging plugs, run-length gating, a guard that the devices
+  shown always add up to the phase, long-running devices (pool pump).
+- **Bill check:** the meter estimate includes the small "trickle" the retailer's meter records while the
+  house isn't exporting in paid hours. About 5.6 W of steady draw plus about 0.5% of the power flowing
+  between phases (Σ|phase| − |Σphase|)/2, from 5-minute statistics. Back-tested leave-one-out; the mismatch
+  threshold is 15c.
+- **Google Nest Hub screen** (new, docs/NEST_HUB.md): traffic light for running the washer, dryer and
+  dishwasher (STOP only when the battery will run out), solar, battery and grid with the price you pay or
+  are paid, alerts, "offline" in place of dead sensors, and a dimmed night view. `tools/setup_nest_hub.py`
+  adds the views.
+
 ## 2026-11-29: reusable base
 - One config file (`config/energy_monitoring.yaml`) drives the detector, the generated Energy-dashboard
   package (`tools/generate.py`), the Energy dashboard layout (`tools/setup_energy_dashboard.py`) and the
@@ -23,3 +35,8 @@ mistake in the house. See docs/LEARNINGS.md for why.
 | v33–v34 | **Fingerprint classifier** (kNN) + "Check recent detections" + taught examples | Rules alone couldn't learn your devices; one-tap answers become training data |
 | v35 | Burst + light devices (garage door); steady-burst test to reject sensor glitches | Garage door motor runs are a single meter reading; the light confirms them |
 | v36 | Reads `/config/energy_monitoring.yaml`; any number of phases | Reusable for other homes |
+| v37 | **Pulse veto**: a short pulse is ignored when a smart plug on the same phase changed by about its size at the same moment (plugs polled every 5 s) | A dryer cycling 90 ↔ 480 W, with its plug reading lagging, was read as microwave pulses |
+| v38 | **Run-length gating** for short, regular appliances: past their usual run length the load is handed to another device with the same watts, or becomes an unknown | A 2,164 W sandwich maker on for minutes was shown as the hot water dispenser |
+| v39 | Background floor (never below 30 W in one step) and a costly "drift" option that takes an unexplained drop off unknowns and background, never off a running device | Running devices silently switched off to explain a drop |
+| v40 | **Adds-up guard** outside the engine: if the devices shown differ from the phase reading for 45 s, log why and force a reconcile | The page showed a kettle on at 2.3 kW while the phase read 460 W |
+| v41 | **Long-running devices** (`long: true`, e.g. a pool pump): no 4-hour cap, and stopping early in a run is costly, so a similar-sized load switching off isn't taken for the pump | A variable-speed pool pump (780–920 W, 6 h runs) was dropped after about an hour. Replay: 185 → 342 of 360 minutes tracked |

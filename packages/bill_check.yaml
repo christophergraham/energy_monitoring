@@ -2,9 +2,17 @@
 # with the reasons for any difference. GloBird data comes from the GloBird integration (usually yesterday).
 #
 # Tariff (your bill): supply $1.815/day; buying 60.5c 4-11pm, 0c 11am-2pm, 55c other times;
-# feed-in 2c 4-11pm (0c other times); super export +10c on the first 15 kWh 6-9pm;
+# feed-in 2c 4-11pm (0c other times; GloBird's SOLAR line quantity is ALL the day's export, only 4-11pm is paid); super export +10c on the first 15 kWh 6-9pm;
 # ZeroHero $1/day if no hour 6-9pm buys more than 0.03 kWh. Free 11am-2pm is capped at 50 kWh/day (over that counted at 55c - assumed).
 
+# 19 Dec 2026: the meter estimate includes an allowance for the grid trickle GloBird's meter records and the Huawei
+# meter doesn't (its counter moves in 0.01 kWh steps). Two parts, both only while the house is NOT exporting in paid
+# time (exporting nets them to zero):
+#   ~5.6 W steady draw (Sigen sees ~6 W too)            -> 0.00555 kWh per paid quiet hour x slot price
+#   ~0.5% of power flowing BETWEEN phases (one phase     -> 0.00516 x cross-phase kWh x slot price
+#     importing while another exports, e.g. mornings)       cross = (sum|p_i| - |sum p_i|)/2, Sigen per-phase 5-min means
+# Fitted by hatools/trickle_backtest.py on 12 days 28 Nov-18 Dec: leave-one-out error 0.9c rms, 1.6c max
+# (flat 7.5c was 1.8c rms / 3.5c max). Falls back to quiet-hours-only, then flat 7.5c, if 5-min stats are missing.
 template:
   - triggers:
       - trigger: state
@@ -17,7 +25,18 @@ template:
         event_type: refresh_bill_check
     actions:
       - variables:
-          gday: "{{ states('sensor.globird_energy_latest_data_date') }}"
+          # GloBird's "latest data date" sensor can go 'unknown' (8 Dec 2026): then use the newest day in GloBird's
+          # own list that has usage charges on it (not just supply), else yesterday
+          gday: >-
+            {%- set g = states('sensor.globird_energy_latest_data_date') -%}
+            {%- if g is match('\d{4}/\d\d/\d\d$') -%}{{ g }}
+            {%- else -%}
+              {%- set ns = namespace(d='') -%}
+              {%- for x in (state_attr('sensor.globird_energy_recent_cost_total', 'daily') or []) if x.chargeCategory not in ['SUPPLY', 'ZEROHERO Credit', 'Super Export top up'] and x.amount | float(0) != 0 and x.date > ns.d -%}
+                {%- set ns.d = x.date -%}
+              {%- endfor -%}
+              {{ ns.d if ns.d != '' else (now().date() - timedelta(days=1)).strftime('%Y/%m/%d') }}
+            {%- endif -%}
           back: >-
             {{ (now().date() - strptime(gday, '%Y/%m/%d').date()).days if gday is match('\d{4}/\d\d/\d\d$') else 1 }}
           d0: "{{ (today_at('00:00') - timedelta(days=back | int)).isoformat() }}"
@@ -36,10 +55,27 @@ template:
           units:
             energy: kWh
         response_variable: st
+      - action: recorder.get_statistics
+        data:
+          start_time: "{{ d0 }}"
+          end_time: "{{ d1 }}"
+          statistic_ids:
+            - sensor.power_meter_exported
+            - sensor.sigen_plant_grid_phase_a_active_power
+            - sensor.sigen_plant_grid_phase_b_active_power
+            - sensor.sigen_plant_grid_phase_c_active_power
+          period: 5minute
+          types:
+            - change
+            - mean
+          units:
+            energy: kWh
+            power: kW
+        response_variable: st5
       - variables:
           calc: >-
             {%- set s = st.statistics if st.statistics is defined else {} -%}
-            {%- set m = namespace(free=0.0, sh=0.0, pk=0.0, cost=0.0, f411=0.0, sup=0.0, zh=0.0, zhh='', sig=0.0, imp=0.0) -%}
+            {%- set m = namespace(free=0.0, sh=0.0, pk=0.0, cost=0.0, f411=0.0, expall=0.0, sup=0.0, zh=0.0, zhh='', sig=0.0, imp=0.0) -%}
             {%- for r in s.get('sensor.power_meter_consumption', []) -%}
               {%- set k = r.change | float(0) -%}{%- set h = (r.start | as_datetime | as_local).hour -%}
               {%- set m.imp = m.imp + k -%}
@@ -50,15 +86,37 @@ template:
             {%- endfor -%}
             {%- for r in s.get('sensor.power_meter_exported', []) -%}
               {%- set k = r.change | float(0) -%}{%- set h = (r.start | as_datetime | as_local).hour -%}
+              {%- set m.expall = m.expall + k -%}
               {%- if 16 <= h < 23 -%}{%- set m.f411 = m.f411 + k -%}{%- endif -%}
               {%- if 18 <= h < 21 -%}{%- set m.sup = m.sup + k -%}{%- endif -%}
             {%- endfor -%}
             {%- for r in s.get('sensor.sigen_plant_total_imported_energy', []) -%}{%- set m.sig = m.sig + (r.change | float(0)) -%}{%- endfor -%}
+            {%- set S5 = st5.statistics if st5.statistics is defined else {} -%}
+            {%- set pa = S5.get('sensor.sigen_plant_grid_phase_a_active_power', []) -%}
+            {%- set pb = S5.get('sensor.sigen_plant_grid_phase_b_active_power', []) -%}
+            {%- set pc = S5.get('sensor.sigen_plant_grid_phase_c_active_power', []) -%}
+            {%- set t = namespace(n=0, quiet=0, qp=0.0, cq=0.0, cx=0.0, ok=0, j=0) -%}
+            {%- for r in S5.get('sensor.power_meter_exported', []) -%}
+              {%- set h = (r.start | as_datetime | as_local).hour -%}
+              {%- if not (11 <= h < 14) and r.change is not none -%}
+                {%- set price = 0.605 if 16 <= h < 23 else 0.55 -%}
+                {%- set quiet = r.change | float(0) <= 0.001 -%}
+                {%- set t.n = t.n + 1 -%}{%- if quiet -%}{%- set t.quiet = t.quiet + 1 -%}{%- set t.qp = t.qp + price / 12 -%}{%- endif -%}
+                {%- set a = (pa | selectattr('start', 'eq', r.start) | list) -%}{%- set b = (pb | selectattr('start', 'eq', r.start) | list) -%}{%- set c = (pc | selectattr('start', 'eq', r.start) | list) -%}
+                {%- if a and b and c and a[0].mean is not none and b[0].mean is not none and c[0].mean is not none -%}
+                  {%- set v = [a[0].mean | float, b[0].mean | float, c[0].mean | float] -%}
+                  {%- set x = ((v | map('abs') | sum) - (v | sum | abs)) / 2 / 12 -%}
+                  {%- set t.ok = t.ok + 1 -%}{%- set t.cx = t.cx + x -%}{%- if quiet -%}{%- set t.cq = t.cq + x * price -%}{%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- set qh = t.quiet / 12 if t.n >= 200 else none -%}
+            {%- set trickle = (0.00555 * t.qp + 0.00516 * t.cq) if (t.n >= 200 and t.ok >= 200) else ((qh * 0.0043) if qh is not none else 0.075) -%}
             {%- set sup = [m.sup, 15] | min -%}
             {%- set fover = [0, m.free - 50] | max -%}
             {%- set zh_ok = m.zh <= 0.03 -%}
             {%- set meter = {'usage_kwh': (m.free + m.sh + m.pk) | round(2), 'free_kwh': m.free | round(2), 'shoulder_kwh': m.sh | round(2), 'peak_kwh': m.pk | round(2),
-                 'usage': (m.sh * 0.55 + m.pk * 0.605 + fover * 0.55) | round(2), 'free_over_cap_kwh': fover | round(2), 'solar_kwh': m.f411 | round(2), 'solar': (- m.f411 * 0.02) | round(2),
+                 'usage': (m.sh * 0.55 + m.pk * 0.605 + fover * 0.55 + trickle) | round(2), 'trickle': trickle | round(3), 'quiet_hours': (qh | round(1)) if qh is not none else none, 'cross_phase_kwh': t.cx | round(1), 'free_over_cap_kwh': fover | round(2), 'solar_kwh': m.f411 | round(2), 'export_all_kwh': m.expall | round(2), 'solar': (- m.f411 * 0.02) | round(2),
                  'super_kwh': sup | round(2), 'super': (- sup * 0.10) | round(2), 'zerohero': -1.0 if zh_ok else 0.0, 'supply': 1.82} -%}
             {%- set g = namespace(usage=0.0, usage_kwh=0.0, solar=0.0, solar_kwh=0.0, super=0.0, super_kwh=0.0, zerohero=0.0, supply=0.0, other=0.0) -%}
             {%- for x in (state_attr('sensor.globird_energy_recent_cost_total', 'daily') or []) if x.date == gday -%}
@@ -76,7 +134,7 @@ template:
             {%- set mtot = meter.usage + meter.solar + meter.super + meter.zerohero + meter.supply -%}
             {%- set unseen = [0, m.imp - m.sig] | max -%}
             {%- set R = namespace(l=[]) -%}
-            {%- if (gl.usage - meter.usage) | abs >= 0.25 -%}
+            {%- if (gl.usage - meter.usage) | abs >= 0.15 -%}
               {%- set R.l = R.l + ['Grid usage: GloBird $%.2f vs meter $%.2f (%.1f kWh paid on the meter).' | format(gl.usage, meter.usage, meter.shoulder_kwh + meter.peak_kwh)] -%}
             {%- endif -%}
             {%- if fover > 0 -%}
@@ -98,12 +156,13 @@ template:
               {%- set R.l = R.l + ['Super export: GloBird %.1f kWh vs meter %.1f kWh sold 6-9pm.' | format(gl.super_kwh, meter.super_kwh)] -%}
             {%- endif -%}
             {%- if (gl.solar - meter.solar) | abs >= 0.25 -%}
-              {%- set R.l = R.l + ['Feed-in 4-11pm: GloBird %.1f kWh vs meter %.1f kWh.' | format(gl.solar_kwh, meter.solar_kwh)] -%}
+              {%- set R.l = R.l + ['Feed-in: GloBird paid $%.2f vs meter $%.2f (%.1f kWh exported 4-11pm, %.1f kWh all day; GloBird counted %.1f kWh all day).' | format(-gl.solar, -meter.solar, meter.solar_kwh, meter.export_all_kwh, gl.solar_kwh)] -%}
             {%- endif -%}
-            {%- if gtot == 0 -%}{%- set R.l = ['GloBird has no charges for this day yet.'] -%}
+            {%- set nodata = gtot == 0 or (gl.usage_kwh | float(0) == 0 and gl.solar_kwh | float(0) == 0) -%}
+            {%- if nodata -%}{%- set R.l = ['GloBird has not posted usage for this day yet, so there is nothing to compare.'] -%}
             {%- elif R.l | count == 0 -%}{%- set R.l = ['Matches: GloBird and your grid meter agree.'] -%}{%- endif -%}
             {{ {'day': gday, 'globird': gl, 'meter': meter, 'globird_total': gtot | round(2), 'meter_total': mtot | round(2),
-                'diff': (gtot - mtot) | round(2), 'unseen_kwh': unseen | round(2), 'sigen_bought_kwh': m.sig | round(2), 'reasons': R.l} }}
+                'diff': 0 if nodata else (gtot - mtot) | round(2), 'nodata': nodata, 'unseen_kwh': unseen | round(2), 'sigen_bought_kwh': m.sig | round(2), 'reasons': R.l} }}
     sensor:
       - name: GloBird bill check
         unique_id: globird_bill_check
@@ -124,5 +183,5 @@ template:
           history: >-
             {%- set h = (this.attributes.history if this is defined and this.attributes is defined and this.attributes.history is defined else []) | list -%}
             {%- set h = h | rejectattr('day', 'eq', calc.day) | selectattr('day', 'match', '\\d{4}/\\d\\d/\\d\\d$') | list -%}
-            {%- set add = [{'day': calc.day, 'globird': calc.globird_total, 'meter': calc.meter_total, 'diff': calc.diff, 'unseen': calc.unseen_kwh}] if calc.day is match('\\d{4}/\\d\\d/\\d\\d$') else [] -%}
+            {%- set add = [{'day': calc.day, 'globird': calc.globird_total, 'meter': calc.meter_total, 'diff': calc.diff, 'unseen': calc.unseen_kwh}] if (calc.day is match('\\d{4}/\\d\\d/\\d\\d$') and not calc.nodata) else [] -%}
             {{ (h + add)[-14:] }}

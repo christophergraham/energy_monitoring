@@ -27,6 +27,8 @@ SEED_DEVICES = {
 
 NOISE = 60          # W: smaller differences are just the phase wobbling
 MIN_EVENT = 150     # W: smallest step that can become a device
+BASE_FLOOR = 30     # W: background never drops below this in one step
+SMALL_UNKNOWN = 70  # W: unknown loads smaller than this fold into the background after a minute
 MIN_RUNS = 3        # runs before a candidate is shown
 
 
@@ -66,6 +68,17 @@ def fp_dist(a, b, use_dur):
     if use_dur and a.get("dur") and b.get("dur"):
         s += 0.5 * (math.log(max(1.0, a["dur"]) / max(1.0, b["dur"]))) ** 2
     return math.sqrt(s)
+
+
+def pulse_veto(Z, C, ph, t0, t1, w):
+    """A short pulse that isn't a real appliance: a smart plug on this phase changed by about the pulse's size
+    around then - the plug's reading lagged or dropped to 0 for one update, so the unmetered reading jumped for a
+    few seconds (a dryer cycling 90 <-> 480 W read as microwave pulses).
+    C: {phase: [(time, change W)] for plugs on that phase}. Z is unused (kept for the call signature)."""
+    for tc, d in C.get(ph, []):
+        if t0 - 12 <= tc <= t1 + 12 and 0.5 * w <= abs(d) <= 2.0 * w:
+            return True
+    return False
 
 
 class Library:
@@ -332,10 +345,37 @@ class Phase:
         devs = self.lib.devices
         # a device that has just been pulsing (defrost) most likely carries on
         rp = getattr(self, "rpulse", {})
+        # whichever device pulsed in the last 90 s carries on (a coffee machine's heater pulsing while it brews,
+        # its readings often caught part-way so they look smaller): most recent first
+        last = None
+        for k in rp:
+            if k in devs and not devs[k].get("burst") and t - rp[k] < 90 and (last is None or rp[k] > rp[last]):
+                last = k
+        if last is not None:
+            lv = devs[last]["levels"][0]
+            vr = devs[last].get("var")
+            if (vr and vr[0] <= w <= vr[1] * 1.05) or (not vr and 0.25 * lv <= w <= 1.3 * lv):
+                return last
         for k in rp:
             vr = devs[k].get("var") if k in devs else None
             if vr and t - rp[k] < 600 and vr[0] <= w <= vr[1] * 1.05:
                 return k
+        # the start of a normal run (toilet pump 640 W, air fryer 1.8 kW) isn't a pulse: if a device that runs for
+        # longer matches, leave it to the main detector instead of showing "microwave" for its first 12 seconds
+        pulser = False
+        runner = False
+        for k in devs:
+            dv = devs[k]
+            if dv["ph"] != self.ph or dv.get("hidden") or dv.get("burst") or dv.get("var"):
+                continue
+            for lv in dv["levels"]:
+                if abs(w - lv) <= tol(lv):
+                    if dv.get("dmed", 999) <= 30:
+                        pulser = True
+                    elif dv.get("dmin", 0) >= 10:
+                        runner = True
+        if runner and not pulser:
+            return None
         best = None
         bc = 9.0
         for k in devs:
@@ -366,9 +406,20 @@ class Phase:
                 return k
         return None
 
+    def _vetoed(self, t0, t1, w):
+        vd = getattr(self, "veto_data", None)
+        return vd is not None and pulse_veto(vd[0], vd[1], self.ph, t0, t1, w)
+
     def pulse(self, pu, t, x):
         """Feed every reading as it arrives. Returns (pu, event): ("show", dev, w), ("end", dev, w, secs),
         ("long", dev, w) when it turns out to be a normal run, or None."""
+        pu, e = self._pulse(pu, t, x)
+        if e is not None and e[0] == "end" and self._vetoed(t - e[3], t, e[2]):
+            self.vetoed = getattr(self, "vetoed", 0) + 1
+            return pu, ("veto", e[1], e[2], e[3])
+        return pu, e
+
+    def _pulse(self, pu, t, x):
         if not self.hyps:
             return pu, None
         if pu is not None and t - pu["last"] > 12:
@@ -415,6 +466,8 @@ class Phase:
             ps = sorted(pu["ps"])
             w = ps[len(ps) // 2]
             k = self.burst_match(w)
+            if k and self._vetoed(pu["t0"], t, w):
+                return None, None
             if k:
                 if not hasattr(self, "rpulse"):
                     self.rpulse = {}
@@ -510,6 +563,13 @@ class Phase:
             c += 0.8
         if dv.get("dmed", 0) >= 300 and dur < 0.05 * dv["dmed"]:
             c += 1.0          # a towel heater that usually runs an hour doesn't run 10 s
+        if dv.get("long") and dv.get("dmed", 0) > 0:
+            # a pump that runs for hours doesn't stop after one: when something of a similar size goes off
+            # early in its run, it is much more likely to be that other thing (replay 19 Dec: 185 -> 342 of 360 min)
+            if dur < 0.25 * dv["dmed"]:
+                c += 2.5
+            elif dur < 0.5 * dv["dmed"]:
+                c += 1.2
         rs = (h.runs.get(k) or []) if h is not None else []
         if len(rs) >= 2 and not dv.get("var"):
             m = sorted(rs)[len(rs) // 2]
@@ -518,6 +578,24 @@ class Phase:
             elif dur < 0.75 * m:
                 c += 0.6
         return c
+
+    def _dgated(self, k):
+        """Short, regular appliances (hot water dispenser, coffee machine, pump...) have a run length that is part
+        of what they are. A 2,164 W load that has been on for several minutes is not the dispenser even though
+        the watts match: past dgate_limit it is handed to another device on this phase that fits the watts
+        and the run time (a sandwich maker), or becomes an unknown to be learned as a new device."""
+        dv = self.lib.devices[k]
+        if dv.get("dgate") is not None:
+            return bool(dv["dgate"])
+        if dv.get("var") or dv.get("burst") or dv.get("hidden") or self._surge(k):
+            return False
+        if any([w in dv["name"].lower() for w in ("lamp", "light", "heater", "warmer", "iron", "oven")]):
+            return False      # these run as long as the person leaves them on (a heat lamp for the whole shower)
+        return dv.get("runs", 0) >= 5 and dv.get("dmed", 600) <= 300 and dv.get("dmax", 3600) <= 1200
+
+    def _dgate_limit(self, k):
+        dv = self.lib.devices[k]
+        return max(1.5 * dv["dmax"], dv["dmax"] + 60)
 
     def _surge(self, k):
         dv = self.lib.devices[k]
@@ -627,8 +705,17 @@ class Phase:
                                 out.append([c, "pair", ks[i], l1, ks[j], l2])
         out = out + self._combos(h, t, d)
         if d < MIN_EVENT:
-            out.append([0.3 + d / 60.0, "base", None, d])
-        out.append([UNKNOWN_ON + (0.0 if d >= MIN_EVENT else 1.0), "unk+", None, d])
+            # a clean step of 80 W or more is a load switching on (lights, TV, a fridge), not background creep
+            out.append([0.3 + d / 40.0, "base", None, d])
+        # a step that looks like a device we know (on this phase) should be that device, not a new unknown
+        known = False
+        for k in devs:
+            if devs[k]["ph"] != self.ph or devs[k].get("hidden"):
+                continue
+            for lv in devs[k]["levels"]:
+                if abs(d - lv) <= tol(lv):
+                    known = True
+        out.append([UNKNOWN_ON + (1.0 if known else (0.0 if d >= MIN_EVENT else 0.4)), "unk+", None, d])
         return out
 
     def _downs(self, h, t, d):
@@ -708,7 +795,9 @@ class Phase:
             n.note = "unknown on (%d W)" % opt[3]
             n.act = ("unk+", None, opt[3], 0)
         elif kind == "base":
-            n.base = max(0, n.base + opt[3])
+            # a house always has some background: a drop never takes it below BASE_FLOOR
+            # (a reading that low means something we thought was background just switched off)
+            n.base = max(min(n.base, BASE_FLOOR), n.base + opt[3])
             n.note = ""
         elif kind == "off":
             r = n.on.pop(opt[2])
@@ -777,7 +866,7 @@ class Phase:
                     keep.append(u)
             n.unknown = keep
             if left > 0:
-                n.base = max(0, n.base - left)
+                n.base = max(min(n.base, BASE_FLOOR), n.base - left)
             n.note = "unexplained drop %d W" % (-opt[3])
         for k in n.on:
             if n.on[k]["p"] > n.on[k].get("pm", 0):
@@ -840,7 +929,7 @@ class Phase:
                 dv["runs"] = dv.get("runs", 0) + 1
                 if a[4] is not None:
                     dv["qs"] = (dv.get("qs", []) + [round(a[4])])[-30:]
-                cap = min(max(8 * dv["dmed"], 600), 4 * 3600)
+                cap = 16 * 3600 if dv.get("long") else min(max(8 * dv["dmed"], 600), 4 * 3600)
                 if dur * 1.3 > dv["dmax"] and dur * 1.3 <= cap:
                     dv["dmax"] = round(dur * 1.3)
             if lib.on_off:
@@ -849,14 +938,24 @@ class Phase:
                 t0 = t - a[3]
                 lib.on_event({"ph": self.ph, "dev": a[1], "dp": a[5] if len(a) > 5 and a[5] else a[2], "dq": a[4], "dur": a[3], "t0": t0,
                               "hour": time.localtime(t0).tm_hour if HAVE_TIME else hour})
-        if a[0] == "unk-" and lib.on_event and a[2] >= MIN_EVENT:
+        # A short "unknown" that a smart plug on this phase explains: the plug's device switched on (or off) and
+        # the plug took ~10 s to report it, so the unmetered reading jumped until it did (the pool chlorinator,
+        # 650 W, showed up as a mystery 10-second load several times an afternoon).
+        plug_lag = False
+        if a[0] == "unk-" and a[3] <= 25:
+            vd = getattr(self, "veto_data", None)
+            if vd is not None:
+                for tc, dd in vd[1].get(self.ph, []):
+                    if a[5] - 3 <= tc <= t + 15 and 0.6 * a[2] <= abs(dd) <= 1.6 * a[2]:
+                        plug_lag = True
+        if a[0] == "unk-" and lib.on_event and a[2] >= MIN_EVENT and not plug_lag:
             lib.on_event({"ph": self.ph, "dev": None, "dp": a[2], "dq": a[4], "dur": a[3], "t0": a[5],
                           "hour": time.localtime(a[5]).tm_hour if HAVE_TIME else hour})
         if a[0] == "unk-":
             p, dur, q, t0 = a[2], a[3], a[4], a[5]
             if lib.on_off:
                 lib.on_off(self.ph, None, p, t, dur)
-            if p >= MIN_EVENT:
+            if p >= MIN_EVENT and not plug_lag:
                 glitch = False
                 if dur <= 20:
                     for o in lib.ons:
@@ -920,14 +1019,55 @@ class Phase:
                     del h.on[k]
                     continue
                 el = t - h.on[k]["t0"]
+                if self._dgated(k) and el > self._dgate_limit(k):
+                    pnow = h.on[k]["p"]
+                    t0k = h.on[k]["t0"]
+                    qk = h.on[k].get("q")
+                    del h.on[k]
+                    alt = None
+                    for k2 in devs:
+                        d2 = devs[k2]
+                        if (k2 != k and k2 not in h.on and d2["ph"] == self.ph and not d2.get("hidden") and not d2.get("burst")
+                                and not d2.get("var") and not self._surge(k2) and el <= 1.5 * d2.get("dmax", 600)
+                                and any([abs(pnow - lv) <= tol(lv) for lv in d2["levels"]])):
+                            alt = k2
+                    if alt:
+                        h.on[alt] = {"p": pnow, "t0": t0k, "q": qk}
+                    else:
+                        h.unknown.append({"p": pnow, "t0": t0k, "q": qk})
+                    continue
                 if el < 120 and self._surge(k):
                     rr = v - h.total()
                     if abs(rr) < 0.6 * h.on[k]["p"]:
                         h.on[k]["p"] = max(devs[k]["levels"][0] * 0.6, h.on[k]["p"] + 0.5 * rr)
+                    h.on[k]["pk"] = max(h.on[k].get("pk", 0), h.on[k]["p"])
+                if devs[k].get("burst") and ((el > 20 and el < 120 and h.on[k]["p"] < 0.8 * h.on[k].get("pk", h.on[k]["p"]))
+                                             or el > devs[k].get("light_max", 360)):
+                    # Not the garage after all: its light is steady and goes off on a timer within a few minutes. A
+                    # level that sags by a fifth in the first minute or two, or a "light" still on after 6 minutes,
+                    # is a compressor whose start-up inrush looked like the door motor: the fridge or freezer on
+                    # this phase (or an unknown load if none matches).
+                    pnow = h.on[k]["p"]
+                    t0k = h.on[k]["t0"]
+                    del h.on[k]
+                    alt = None
+                    for k2 in devs:
+                        d2 = devs[k2]
+                        if (k2 not in h.on and d2["ph"] == self.ph and not d2.get("hidden") and not d2.get("burst")
+                                and self._surge(k2) and abs(pnow - d2["levels"][0]) <= max(tol(d2["levels"][0]), 0.5 * d2["levels"][0])):
+                            alt = k2
+                    if alt:
+                        h.on[alt] = {"p": pnow, "t0": t0k, "q": None}
+                    else:
+                        h.unknown.append({"p": pnow, "t0": t0k, "q": None})
+                    continue
                 if devs[k].get("var") and t - h.on[k].get("tc", h.on[k]["t0"]) > 120:
                     h.cost += 0.05 * f
-                if el > devs[k]["dmax"]:
-                    h.cost += (0.1 if devs[k]["dmax"] < 600 or devs[k].get("var") else 0.01) * f
+                # A device that switched on stays on until a step that matches it switches it off - a heat lamp
+                # runs as long as the shower does. Only appliances that cycle on their own (fridges, freezers)
+                # have a natural run length; for them an impossibly long run means we missed the off.
+                if self._surge(k) and el > min(devs[k]["dmax"], max(2400, 3 * devs[k].get("dmed", 600))):
+                    h.cost += 0.05 * f
             r = v - h.total()
             if abs(r) < NOISE:
                 h.base = max(0, h.base + 0.03 * f * r)
@@ -939,7 +1079,7 @@ class Phase:
             keep = []
             for u in h.unknown:
                 # (a house never has zero background: if the background ran dry, a long-running "unknown" is it)
-                if (u["p"] < MIN_EVENT and t - u["t0"] > 60) or t - u["t0"] > 6 * 3600 or (h.base < 40 and t - u["t0"] > 600):
+                if (u["p"] < SMALL_UNKNOWN and t - u["t0"] > 60) or t - u["t0"] > 12 * 3600 or (h.base < 10 and t - u["t0"] > 1800):
                     h.base += u["p"]
                 else:
                     keep.append(u)
@@ -1026,7 +1166,8 @@ ICON = {"hot_water_dispenser": "mdi:kettle-steam", "microwave": "mdi:microwave",
 HELPER_ENERGY = ["hot_water_dispenser", "microwave", "toaster", "coffee_machine", "toilet_pump", "oven"]
 
 G = {"find": None, "watch": None, "watch_hit": 0, "watch_sent": 0, "lib": None, "ph": {}, "day": None, "stats": {}, "was_p": {}, "dirty": False, "last_save": 0, "pub_devs": [],
-     "today": {}, "last_tick": None, "pulse": {}, "pulse_p": {}, "events": [], "evid": 1, "conf": {}, "rsel": None}
+     "today": {}, "last_tick": None, "pulse": {}, "pulse_p": {}, "events": [], "evid": 1, "conf": {}, "rsel": None,
+     "veto_z": {}, "veto_c": {}, "plug_trig": [], "plug_last": {}}
 
 
 @pyscript_compile
@@ -1119,7 +1260,7 @@ def _load():
     for k in lib.devices:
         dv = lib.devices[k]
         cap = min(max(8 * dv.get("dmed", 60), 600), 4 * 3600)
-        if dv.get("dmax", 0) > cap and k not in ("oven", "towel_heater") and not dv.get("var"):
+        if dv.get("dmax", 0) > cap and k not in ("oven", "towel_heater") and not dv.get("var") and not dv.get("long"):
             dv["dmax"] = cap
     G["lib"] = lib
     lib.context = _live_context
@@ -1135,6 +1276,8 @@ def _load():
     phs = {}
     for ph in PHASES:
         phs[ph] = Phase(ph, lib)
+        G["veto_c"].setdefault(ph, [])
+        phs[ph].veto_data = (G["veto_z"], G["veto_c"])
     G["ph"] = phs
     # carry on where we left off after a reload, so devices that are on aren't folded into the background
     if data and data.get("live") and time.time() - data.get("saved", 0) < 600:
@@ -1152,6 +1295,62 @@ def _load():
                 P.unknown = sv.get("unknown", [])
     G["dirty"] = True
     _publish_review()
+
+
+def _plug_trigger(e, ph, ab):
+    """Note big changes on a smart plug, so a short jump on its phase caused by the plug's reading lagging (or
+    dropping to 0 for one update) isn't taken for an appliance pulse (Phase.pulse -> pulse_veto)."""
+    @state_trigger(e)
+    def _plug_changed(value=None, old_value=None):
+        try:
+            v = float(value)
+            o = float(old_value)
+        except Exception:
+            return
+        if ab:
+            v = abs(v)
+            o = abs(o)
+        if abs(v - o) < 100:
+            return
+        t = time.time()
+        lst = G["veto_c"].setdefault(ph, [])
+        lst.append((t, v - o))
+        keep = []
+        for x in lst:
+            if t - x[0] < 120:
+                keep.append(x)
+        lst[:] = keep
+    return _plug_changed
+
+
+def _poll_plugs(t):
+    """Every 5 s: note big changes on each smart plug (by phase), for pulse_veto and the plug-lag check.
+    (Polled rather than one trigger per plug: the per-plug triggers didn't reliably start.)"""
+    for e in METERED_NAMES:
+        try:
+            v = float(state.get(e))
+        except Exception:
+            continue
+        if e in ABS_PLUGS:
+            v = abs(v)
+        o = G["plug_last"].get(e)
+        G["plug_last"][e] = v
+        if o is None or abs(v - o) < 100:
+            continue
+        lst = G["veto_c"].setdefault(METERED_NAMES[e][1], [])
+        lst.append((t, v - o))
+        if len(lst) > 40:
+            keep = []
+            for x in lst:
+                if t - x[0] < 120:
+                    keep.append(x)
+            lst[:] = keep
+
+
+def _watch_plugs():
+    G["plug_trig"] = []
+    for e in METERED_NAMES:
+        G["plug_trig"].append(_plug_trigger(e, METERED_NAMES[e][1], e in ABS_PLUGS))
 
 
 ALWAYS_BUSY = ["sensor.smart_plug_mini_power_4", "sensor.smart_plug_mini_power_5", "sensor.smart_plug_mini_power_6",
@@ -1448,7 +1647,9 @@ def _publish(dt):
             "friendly_name": dv["name"] + " power", "unit_of_measurement": "W", "device_class": "power",
             "state_class": "measurement", "icon": ICON.get(k, "mdi:flash"), "running": on, "detected": True,
             "phase": dv["ph"].upper(), "uses_today": st["uses"], "kwh_today": round(st["kwh"], 3),
-            "confidence": _confidence(k)})
+            "confidence": _confidence(k),
+            "on_since": time.strftime("%H:%M", time.localtime(P.on[k]["t0"])) if k in P.on else None,
+            "longer_than_usual": bool(k in P.on and now_s - P.on[k]["t0"] > max(60, 1.5 * dv.get("dmed", 300)))})
         if k not in HELPER_ENERGY:
             state.set("sensor." + k + "_energy", round(st["total"], 3), {
                 "friendly_name": dv["name"] + " energy", "unit_of_measurement": "kWh", "device_class": "energy",
@@ -1712,6 +1913,52 @@ def _pulse_event(P, e, t, x):
         # a normal run after all: hand it back to the main detector (which saw the step held back)
         G["pulse_p"].pop(k, None)
         state.set(eid, int(round(P.power(k))))
+    elif e[0] == "veto":
+        # a smart plug's reading lagged or blipped, not an appliance: undo the display and carry on
+        G["pulse_p"].pop(k, None)
+        state.set(eid, int(round(P.power(k))))
+        P.ev(t, "ignored a %d W, %d s jump (a plug's reading lagged)" % (e[2], e[3]))
+        P.buf = [x, x, x]
+        P.level = x
+        P.pend = None
+
+
+GAP_SINCE = {}
+
+
+def _check_adds_up(ph, t, v, hour, q):
+    """The devices shown on a phase must add up to what the phase reads. The engine reconciles this itself when the
+    reading is steady, but if something upstream stops it (a pulse hold, a pending step, a stale hypothesis) the
+    page ends up showing a kettle on at 2.3 kW while the phase reads 460 W. This is the guard at the glue level:
+    if the gap has lasted 45 s, say why in the log, clear whatever is holding the engine back and make it reconcile."""
+    try:
+        P = G["ph"][ph]
+        if not P.hyps:
+            return
+        gap = P.v - P.hyps[0].total()
+        state.set("sensor.appliance_gap_" + ph, int(round(gap)),
+                  {"unit_of_measurement": "W", "friendly_name": "Phase %s: reading minus devices" % ph.upper()})
+        if abs(gap) < max(200, 0.25 * max(P.v, 0)):
+            GAP_SINCE.pop(ph, None)
+            return
+        since = GAP_SINCE.setdefault(ph, t)
+        if t - since < 45:
+            return
+        log.warning("appliance detector phase %s: reading %d W but devices add up to %d W for %d s "
+                    "(hold=%s pend=%s over=%s on=%s) - forcing a reconcile"
+                    % (ph, int(P.v), int(P.hyps[0].total()), int(t - since), P.hold, P.pend,
+                       [round(h.over, 1) for h in P.hyps[:3]], list(P.on.keys())))
+        P.hold = False
+        G["pulse"][ph] = None
+        P.pend = None
+        for h in P.hyps:
+            h.over = max(h.over, 3)
+        P.buf = [v, v, v]
+        P.sample(t, v, hour, q)
+        GAP_SINCE[ph] = t
+    except Exception as ex:
+        log.warning("appliance detector adds-up check failed: %s" % ex)
+
 
 
 @time_trigger("period(now, 5s)")
@@ -1720,10 +1967,10 @@ def appliance_detector_tick():
         _load()
     t = time.time()
     hour = time.localtime(t).tm_hour
+    _poll_plugs(t)
     for ph in G["ph"]:
-        v = state.get(SRC[ph])
         try:
-            v = float(v)
+            v = float(state.get(SRC[ph]))   # (not there yet while Home Assistant is starting)
         except Exception:
             continue
         q = None
@@ -1737,6 +1984,7 @@ def appliance_detector_tick():
             G["ph"][ph].hold = False
             _pulse_event(G["ph"][ph], e, t, v)
         G["ph"][ph].sample(t, v, hour, q)
+        _check_adds_up(ph, t, v, hour, q)
     dt = 5 if G["last_tick"] is None else min(60, t - G["last_tick"])
     G["last_tick"] = t
     _find_tick(t)
@@ -2458,6 +2706,26 @@ def _confidence(k):
 
 def _live_on_event(ev):
     lib = G["lib"]
+    # Coffee then a hot-water top-up: the coffee machine's heater pulses (300-1400 W, a few seconds each) look
+    # just like microwave defrost pulses. When the hot water dispenser runs, "microwave" pulses on its phase in the
+    # few minutes before were the coffee machine.
+    if ev.get("dev") == "hot_water_dispenser" and "coffee_machine" in lib.devices:
+        for e in G["events"]:
+            if (e.get("pulse") and e.get("dev") == "microwave" and e.get("ph") == ev.get("ph") and not e.get("reviewed")
+                    and -10 <= ev["t0"] - (e["t0"] + (e.get("dur") or 0)) <= 300):
+                e["dev"] = "coffee_machine"
+                e["why"] = "coffee, then topped up from the hot water dispenser"
+    # pulses a few seconds apart are one use (a microwave on defrost, a coffee machine brewing): one entry, not 20
+    if ev.get("pulse") and G["events"]:
+        last = G["events"][-1]
+        if (last.get("pulse") and last.get("dev") == ev.get("dev") and last.get("ph") == ev.get("ph")
+                and not last.get("reviewed") and ev["t0"] - (last["t0"] + (last.get("dur") or 0)) < 60):
+            last["dur"] = ev["t0"] + (ev.get("dur") or 0) - last["t0"]
+            last["dp"] = max(last["dp"], ev["dp"])
+            last["n"] = last.get("n", 1) + 1
+            G["dirty"] = True
+            _publish_review()
+            return
     pr, pu = lib.fingerprint_vote(ev["ph"], ev, True)
     alts = []
     for k in pr:
@@ -2738,11 +3006,21 @@ def appliance_reassign(device=None, to=None):
 
 @service
 def appliance_set(device=None, dmed=None, dmax=None, var_lo=None, var_hi=None, burst_lo=None, burst_hi=None,
-                  light_lo=None, light_hi=None):
-    """Adjust how long a device typically / at most runs (seconds), or give it a variable power range (W)."""
+                  light_lo=None, light_hi=None, levels=None, dmin=None, long=None):
+    """Adjust how long a device typically / at most runs (seconds), its power levels ("370" or "920,1780" W),
+    or give it a variable power range (W)."""
     lib = G["lib"]
     for k in lib.devices:
         if lib.devices[k]["name"].lower() == str(device).lower():
+            if levels:
+                lv = []
+                for x in str(levels).split(","):
+                    if x.strip():
+                        lv.append(round(float(x)))
+                if lv:
+                    lib.devices[k]["levels"] = sorted(lv)
+            if dmin:
+                lib.devices[k]["dmin"] = float(dmin)
             if burst_lo is not None and burst_hi is not None:
                 lib.devices[k]["burst"] = [float(burst_lo), float(burst_hi)]
             if light_lo is not None and light_hi is not None:
@@ -2753,6 +3031,9 @@ def appliance_set(device=None, dmed=None, dmax=None, var_lo=None, var_hi=None, b
                 lib.devices[k]["dmed"] = float(dmed)
             if dmax:
                 lib.devices[k]["dmax"] = float(dmax)
+            if long is not None:
+                # 19 Dec 2026: runs for hours (pool pump) - not cut back to the usual 4-hour limit
+                lib.devices[k]["long"] = str(long).lower() in ("1", "true", "yes", "on")
     _save()
     _publish_lists()
 
@@ -2765,3 +3046,5 @@ def appliance_group(device=None, on=True):
         if G["lib"].devices[k]["name"].lower() == str(device).lower():
             G["lib"].devices[k]["group"] = bool(on)
     _save()
+
+log.warning("appliance_detector loaded (marker 20261219b)")

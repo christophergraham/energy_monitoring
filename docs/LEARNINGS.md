@@ -55,6 +55,19 @@ written so the next build can skip the dead ends.
   guesses as one-tap answers) turns user time into training data.
 - **Background should drift slowly and only when the story fits.** Never let it go to zero: a house
   always has a base load, so a long-running "unknown" at a zero background *is* the background.
+- **Check smart plugs before believing a pulse.** A plug's reading can lag or drop to 0 for one update. The
+  phase's unmetered reading (phase minus plugs) then jumps for a few seconds, which looks exactly like an
+  appliance pulse. Veto pulses that line up with a plug change of about the same size.
+- **Run length is part of what a short appliance is.** A hot water dispenser and a sandwich maker can draw
+  the same watts; one runs 20 seconds, the other several minutes. Past its usual run length, hand the load
+  to another device or make it a new unknown.
+- **Long runners need their own rule.** A pool pump runs for hours and its power drifts (780–920 W). With
+  normal run-length rules, the first similar-sized load to switch off was explained as "pump off". Mark such
+  devices `long` and make an early stop costly. Test changes like this by replaying a recorded day through
+  the engine before deploying.
+- **Guard the "adds up" rule outside the engine too.** Anything that holds the engine back (a pulse hold, a
+  pending step) can leave the page showing devices that don't add up to the reading. A watchdog that forces
+  a reconcile after 45 s keeps the display honest.
 - **Don't let a variable device become a sink.** The first microwave-variable version absorbed the
   air fryer cycles and the background. Bound it with a size cost on level changes, a ceiling, and a
   penalty for sitting unchanged.
