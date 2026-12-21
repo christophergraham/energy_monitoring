@@ -19,7 +19,7 @@ hours, the default) or a live-price retailer such as Amber (see [Live prices](#l
 
 | Light | When | Underneath |
 |---|---|---|
-| GO | 11am–2pm (free power), or exporting over 1.5 kW with the battery at 95%+, or the battery can cover all the loads together and still last until 11am (appliance kWh count 25% extra for battery losses) | "Enough battery for all of these", all ✓ |
+| GO | 11am–2pm (free power), or exporting over 1.5 kW with the battery at 95%+, or the battery can cover all the loads together and still last until 11am (appliance kWh count 25% extra for battery losses; while the battery is charging, half the current charge rate is counted until 11am in the morning, or until 5pm in the afternoon) | "Enough battery for all of these", all ✓ |
 | CAUTION | The battery lasts until 11am, but not with every load added | ✓ green for loads that fit, ✗ yellow for loads that don't |
 | STOP | Only when the battery **will run out** before 11am, or already has | "Battery runs out ~3:40am" / "Battery empty, buying from grid" |
 

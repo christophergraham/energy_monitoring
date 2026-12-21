@@ -3,6 +3,11 @@
 The detector was built and tested live over a few days in November 2026. Each step was a response to a real
 mistake in the house. See docs/LEARNINGS.md for why.
 
+## 2026-12-22: the Nest light counts solar still to come
+- While the battery is charging, the light counts half the current charge rate still to come: until free
+  power starts in the morning, and until 5pm in the afternoon (as live-price mode already did). A sunny
+  morning with a low battery no longer shows CAUTION when the battery will be well up by 11am.
+
 ## 2026-12-21 (late): the Nest light counts battery losses on the appliances too
 - **Fix:** the spare battery was compared with the appliances' kWh at face value, while the house's own
   overnight use already had the 0.8 charge/discharge allowance. Spare now counts in appliance kWh, so GO
