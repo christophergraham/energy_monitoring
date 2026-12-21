@@ -111,6 +111,7 @@ nest_hub:
     - {name: Dryer, kwh: 2.2}
     - {name: Dishwasher, kwh: 1.5}
   tariff:
+    type: fixed                   # fixed: time-of-use hours below. live: a live-price retailer (Amber), see live:
     supply: 1.815                 # $ per day
     shoulder: 0.55                # $/kWh outside the free and peak windows
     free: [11, 14]                # hours [from, to): free grid power. The battery only has to last until "from".
@@ -120,6 +121,23 @@ nest_hub:
     feed_in: {hours: [16, 23], price: 0.02}
     super_export: {hours: [18, 21], price: 0.10, cap_kwh: 15}       # extra credit on top of feed-in, or null
     credit: {amount: 1.0, hours: [18, 21], max_import_kwh_per_hour: 0.03}   # daily credit if no hour imports more, or null
+  # live:                         # with tariff type: live (docs/NEST_HUB.md, "Live prices")
+  #   buy_price: sensor.home_general_price
+  #   sell_price: sensor.home_feed_in_price
+  #   buy_forecast: sensor.home_general_forecast
+  #   cheap_below: 0.15
+  #   expensive_above: 0.40
+  #   spike_above: 1.00
+  #   supply: 1.80                # $ per day: supply charge + the retailer's fee
+  # meters:                       # what the screen reads, if not Sigenergy (docs/NEST_HUB.md, "Other batteries")
+  #   grid: {entity: sensor.my_grid_power, sign: -1, unit: W}    # sign -1 if positive = exporting
+  #   battery: {entity: sensor.my_battery_power, sign: -1}      # sign -1 if positive = discharging
+  #   solar: sensor.my_pv_power
+  #   house: sensor.my_house_power
+  #   battery_soc: sensor.my_battery_level
+  #   battery_capacity: 13.5      # kWh, or a sensor
+  #   grid_import_kwh: sensor.my_grid_import_total
+  #   grid_export_kwh: sensor.my_grid_export_total
   rename:                         # renames for the Nest Hub files only (the global rename: below applies too)
     sensor.daily_solar_energy: sensor.sigen_plant_pv_daily_generation   # Sigenergy's own daily solar kWh
   extra_alerts: []                # more lines for the alert strip, e.g.

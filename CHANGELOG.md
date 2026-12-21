@@ -3,6 +3,23 @@
 The detector was built and tested live over a few days in November 2026. Each step was a response to a real
 mistake in the house. See docs/LEARNINGS.md for why.
 
+## 2026-12-21 (night): other inverters, live prices (Amber), a new-house checklist
+- **Nest Hub screen with other meters:** `nest_hub.meters:` names the screen's grid, solar, house and battery
+  readings, each with a `sign` and `unit` (W or kW), the battery level and capacity (a sensor or a number)
+  and the grid energy totals. The generator converts them, so a Huawei-style "positive = exporting" grid or
+  a meter in W shows correctly. `doctor.py` checks they exist, are in the stated unit, and add up.
+- **Live-price tariffs:** `nest_hub.tariff: {type: live}` for Amber and similar. GO when the price is at
+  or below `cheap_below`; the battery only has to last until the forecast's next cheap interval (counting
+  half the current solar charging until 4pm); the price dot shows the actual price; alerts for price
+  spikes and for exporting costing money; cost today from each 5 minutes' kWh × that 5 minutes' price.
+  Tested against a live Amber feed.
+- **docs/NEW_HOUSE.md:** setting it up on a different house, step by step, with what's general and what was
+  specific to the original house.
+- The Nest screen's need for a home battery is now stated up front.
+- Fixed: "lasts to 11am" and the free-hours test in paid kWh were written in rather than taken from the
+  tariff.
+- README title in plain words; NILM explained below it.
+
 ## 2026-12-21 (evening): your house in the config only; installer and checker
 - **Split:** everything per-house now lives in `config/energy_monitoring.yaml` (git-ignored): a global
   `rename:` applied to every installed file and view, `notify:`, `nest_hub.extra_alerts` (your own alert

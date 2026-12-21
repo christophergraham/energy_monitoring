@@ -79,7 +79,11 @@ Follow docs/BUILD_WITH_CLAUDE.md:
    for the Hub's IP, a non-admin display user) and the day/night cast schedule.
    **Everything per-house goes in the config.** Never edit the repo's packages, templates or dashboards for
    one house (a `git pull` would conflict or undo it), and never hand-edit installed files or views:
-   `install.py` stops on local edits. Updating = `git pull`, `install.py`, `doctor.py`. Check every state fits at 1024 × 600
+   `install.py` stops on local edits. Updating = `git pull`, `install.py`, `doctor.py`.
+   Not Sigenergy: describe the screen's meters in `nest_hub.meters:` (entity, `sign`, `unit`); `doctor.py`
+   checks they add up. Live-price retailer (Amber): `tariff: {type: live}` with the `live:` price sensors.
+   The screen needs a home battery. For a house unlike the original, follow `docs/NEW_HOUSE.md`.
+   Check every state fits at 1024 × 600
    before casting. Keep the wording plain (no "spare" or "headroom"), and STOP only when the battery
    will run out. Refresh the Hub with `media_player.turn_off`, never `cast.show_lovelace_view`.
 

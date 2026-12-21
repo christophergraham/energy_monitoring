@@ -6,6 +6,7 @@
 2. The generated files match their generators (edit the config/templates and re-generate, never the output):
    packages/energy_dashboard.yaml, packages/nest_hub.yaml, dashboards/nest_hub_view.json.
 3. The detector engine runs offline: a simulated kettle run is detected and switched off again.
+   The Nest Hub screen builds with other meters (sign, W, fixed capacity) and with a live-price tariff.
 4. The YAML packages and dashboards parse.
 5. tools/build.py builds a full install (rename, notify, extra alerts, views) and tools/install.py installs it
    into an empty folder, then finds nothing to do, then refuses to overwrite a file edited by hand.
@@ -14,6 +15,7 @@ import glob
 import json
 import os
 import py_compile
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,6 +78,32 @@ for f in sorted(glob.glob(os.path.join(ROOT, "packages", "*.yaml")) + glob.glob(
     except Exception as e:
         ok, err = False, str(e)[:200]
     check("parses " + os.path.relpath(f, ROOT), ok, err)
+
+# 4b. Nest Hub options: other meters (sign, unit, fixed capacity) and a live-price tariff
+from generate_nest_hub import build as nest_build  # noqa: E402
+base = yaml.safe_load(text(cfg))
+alt = json.loads(json.dumps(base))
+alt["nest_hub"]["meters"] = {"grid": {"entity": "sensor.my_grid", "sign": -1, "unit": "W"}, "battery": {"entity": "sensor.my_batt", "unit": "W"},
+                             "battery_capacity": 13.5}
+v2, p2 = nest_build(alt)
+both = json.dumps(v2) + p2
+check("nest meters: sign and unit applied", "(states('sensor.my_grid') | float(0) * -0.001)" in both
+      and "(states('sensor.my_batt') | float(0) * 0.001)" in both and "sigen_plant_grid_active_power" not in both)
+check("nest meters: fixed battery capacity", "sigen_plant_rated_energy_capacity" not in both and "13.5" in both)
+for mode in ("fixed", "live"):
+    c3 = json.loads(json.dumps(base))
+    c3["nest_hub"]["tariff"] = dict(c3["nest_hub"].get("tariff") or {}, type=mode)
+    v3, p3 = nest_build(c3)
+    t3 = json.dumps(v3, ensure_ascii=False) + p3
+    check("nest %s tariff: no template markers left" % mode, not re.search(r"\[\[/?(FIXED|LIVE)\]\]|@[A-Z_]+@", t3))
+    try:
+        yaml.safe_load(p3)
+        ok = True
+    except Exception:
+        ok = False
+    check("nest %s tariff: package parses" % mode, ok)
+    if mode == "live":
+        check("nest live tariff: uses the price sensors", "sensor.home_general_price" in t3 and "cheap power" in t3 and "FREE" not in t3)
 
 # 5. build + install round trip (offline: no HA_TOKEN, so no views / config check)
 from build import build as full_build  # noqa: E402

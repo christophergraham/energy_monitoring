@@ -1,4 +1,4 @@
-# Home energy monitoring with Home Assistant: per-phase device detection (NILM) without extra hardware
+# Home energy monitoring with Home Assistant: see which appliances are running, without a plug on each one
 
 This repo turns the meters a typical Australian solar + battery home already has into a per-device
 breakdown in Home Assistant's Energy dashboard. Plug-metered devices are measured directly. The other
@@ -6,11 +6,14 @@ devices are **recognised from the per-phase readings**: kettle, toaster/air frye
 defrost), fridge cycles, garage door and so on. Anything left over shows as "untracked" per phase, not
 as one lump.
 
+The technique is called **NILM** (non-intrusive load monitoring): recognising appliances from a whole-house
+or per-phase power reading by the steps, run lengths and rhythms they leave, instead of metering each one.
+
 **➜ New here? [Build your own with Claude](docs/BUILD_WITH_CLAUDE.md): connect Claude to your Home Assistant, add the skill, and follow the plan. No coding needed.**
 
 It was built for one house (3-phase, Sigenergy battery, Huawei inverters, about 18 smart plugs), and one
 config file adapts it to yours: any number of phases, any meters fast enough (see
-**[docs/METERS.md](docs/METERS.md)**). **[docs/PLAN.md](docs/PLAN.md)** is the step-by-step plan,
+**[docs/METERS.md](docs/METERS.md)**). **[docs/NEW_HOUSE.md](docs/NEW_HOUSE.md)** is the checklist for setting it up on a different house (what's general, what's this house's), **[docs/PLAN.md](docs/PLAN.md)** is the step-by-step plan,
 **[docs/LEARNINGS.md](docs/LEARNINGS.md)** explains why it works the way it does, and
 **[skill/home-energy-nilm/SKILL.md](skill/home-energy-nilm/SKILL.md)** is a Claude skill that walks an
 assistant through the same build.
@@ -82,7 +85,7 @@ sequenceDiagram
 | `tests/check_repo.py`, `.github/workflows/check.yml` | Checks run on every push: everything compiles, generated files match their generators, the engine detects a simulated kettle, a full install round trip |
 | `tools/` | Build, install and check; Energy-dashboard setup; replay/test and history backfill (see below) |
 | `examples/library.example.json` | Example device library: device types and taught fingerprints |
-| `docs/` | `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `INTEGRATIONS.md` (what to install and set up), `LEARNINGS.md` (what worked and why), `NEST_HUB.md` (the kitchen screen) |
+| `docs/` | `NEW_HOUSE.md` (checklist for a different house), `BUILD_WITH_CLAUDE.md` (set up Claude + skill, then build it by chatting), `PLAN.md` (step-by-step), `METERS.md` (hardware), `INTEGRATIONS.md` (what to install and set up), `LEARNINGS.md` (what worked and why), `NEST_HUB.md` (the kitchen screen) |
 | `CHANGELOG.md` | How the detector evolved, and which real mistake each step fixed |
 
 ## Install
@@ -92,7 +95,7 @@ sequenceDiagram
 | | Device detection + Energy dashboard | Nest Hub screen (optional) |
 |---|---|---|
 | **Home Assistant** | 2024.8 or newer, with [HACS](https://hacs.xyz) and packages enabled (`homeassistant: packages: !include_dir_named packages`) | same |
-| **Meters** | A per-phase power reading every 5 s or faster (whole-house on a single-phase supply); smart plugs help. See [docs/METERS.md](docs/METERS.md) | A battery/inverter integration (battery level and power, solar, house use, grid power) and grid import/export energy sensors |
+| **Meters** | A per-phase power reading every 5 s or faster (whole-house on a single-phase supply); smart plugs help. See [docs/METERS.md](docs/METERS.md) | **A home battery** (the light judges whether it lasts until power is cheap), its integration (battery level and power, solar, house use, grid power; any brand, signs and units set in the config) and grid import/export energy sensors. A time-of-use tariff or a live-price one such as Amber |
 | **From HACS** | *Pyscript* (integration) | *card-mod* (frontend), *Continuously Casting Dashboards* (integration) |
 | **Other** | | A weather integration (e.g. Met.no); a Google Nest Hub or other Chromecast screen with a fixed IP; optionally a battery planner (see [docs/NEST_HUB.md](docs/NEST_HUB.md)) |
 | **On your computer** | Python 3.10+ and `pip install -r tools/requirements.txt` (for the installer and checker), a long-lived access token (profile → Security), and access to Home Assistant's config folder (the *Samba share* add-on, or run the tools on the HA machine) | same |

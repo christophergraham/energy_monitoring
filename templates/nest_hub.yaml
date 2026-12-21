@@ -21,12 +21,19 @@ template:
           statistic_ids:
             - sensor.power_meter_consumption
             - sensor.power_meter_exported
+[[LIVE]]
+            - @BUY_PRICE@
+            - @SELL_PRICE@
+[[/LIVE]]
           start_time: "{{ today_at('00:00').isoformat() }}"
           end_time: "{{ now().isoformat() }}"
           period: 5minute
           types:
             - change
             - state
+[[LIVE]]
+            - mean
+[[/LIVE]]
         response_variable: imp
       # HA's statistics come in 5-minute blocks; add what the meter has moved since the last block so it is live to the minute
       - variables:
@@ -43,6 +50,7 @@ template:
         icon: mdi:cash
         unit_of_measurement: "$"
         device_class: monetary
+[[FIXED]]
         state: >-
           {%- set rows = imp.statistics.get('sensor.power_meter_consumption', []) if imp.statistics is defined else [] -%}
           {%- set n = namespace(sh=0.0, pk=0.0, fr=0.0) -%}
@@ -54,6 +62,16 @@ template:
             {%- else -%}{%- set n.sh = n.sh + kwh -%}{%- endif -%}
           {%- endfor -%}
           {{ (n.sh * @SHOULDER@ + n.pk * @PEAK@) | round(2) }}
+[[/FIXED]]
+[[LIVE]]
+        state: >-
+          {%- set st = imp.statistics if imp.statistics is defined else {} -%}
+          {%- set pb = namespace(d={}) -%}{%- for r in st.get('@BUY_PRICE@', []) -%}{%- set pb.d = pb.d | combine({r.start | string: r.mean}) -%}{%- endfor -%}
+          {%- set ps = namespace(d={}) -%}{%- for r in st.get('@SELL_PRICE@', []) -%}{%- set ps.d = ps.d | combine({r.start | string: r.mean}) -%}{%- endfor -%}
+          {%- set n = namespace(c=0.0) -%}
+          {%- for r in st.get('sensor.power_meter_consumption', []) -%}{%- set n.c = n.c + (r.change | float(0)) * (pb.d.get(r.start | string, states('@BUY_PRICE@')) | float(0)) -%}{%- endfor -%}
+          {{ (n.c + live.imp * states('@BUY_PRICE@') | float(0)) | round(2) }}
+[[/LIVE]]
         attributes:
           paid_kwh: >-
             {%- set rows = imp.statistics.get('sensor.power_meter_consumption', []) if imp.statistics is defined else [] -%}
@@ -61,7 +79,7 @@ template:
             {%- for r in rows -%}{%- set h = (r.start | as_datetime | as_local).hour -%}
               {%- if not (@FREE_FROM@ <= h < @FREE_TO@) -%}{%- set n.k = n.k + (r.change | float(0)) -%}{%- endif -%}
             {%- endfor -%}
-            {%- if not (11 <= now().hour < 14) -%}{%- set n.k = n.k + live.imp -%}{%- endif -%}
+            {%- if not (@FREE_FROM@ <= now().hour < @FREE_TO@) -%}{%- set n.k = n.k + live.imp -%}{%- endif -%}
             {{ n.k | round(1) }}
           free_kwh: >-
             {%- set rows = imp.statistics.get('sensor.power_meter_consumption', []) if imp.statistics is defined else [] -%}
@@ -79,6 +97,7 @@ template:
         # Tariff from the config (defaults: GloBird ZEROHERO): daily supply, shoulder / peak / free-window prices,
         # paid feed-in hours, super-export credit (capped kWh), a daily credit when no hour in its window imports
         # more than the limit (counted once the window has passed), and a cap on free kWh per day.
+[[FIXED]]
         state: >-
           {%- set st = imp.statistics if imp.statistics is defined else {} -%}
           {%- set n = namespace(cost=@SUPPLY@, sup=0.0, zh=true, fr=0.0) -%}
@@ -97,6 +116,18 @@ template:
           {%- endfor -%}
           {%- if @ZH_CREDIT@ > 0 and now().hour >= @ZH_TO@ and (hr.d.values() | list | count == 0 or (hr.d.values() | max) <= @ZH_MAX@) -%}{%- set n.cost = n.cost - @ZH_CREDIT@ -%}{%- endif -%}
           {{ n.cost | round(2) }}
+[[/FIXED]]
+[[LIVE]]
+        state: >-
+          {%- set st = imp.statistics if imp.statistics is defined else {} -%}
+          {%- set pb = namespace(d={}) -%}{%- for r in st.get('@BUY_PRICE@', []) -%}{%- set pb.d = pb.d | combine({r.start | string: r.mean}) -%}{%- endfor -%}
+          {%- set ps = namespace(d={}) -%}{%- for r in st.get('@SELL_PRICE@', []) -%}{%- set ps.d = ps.d | combine({r.start | string: r.mean}) -%}{%- endfor -%}
+          {%- set n = namespace(cost=@SUPPLY@) -%}
+          {%- for r in st.get('sensor.power_meter_consumption', []) -%}{%- set n.cost = n.cost + (r.change | float(0)) * (pb.d.get(r.start | string, states('@BUY_PRICE@')) | float(0)) -%}{%- endfor -%}
+          {%- for r in st.get('sensor.power_meter_exported', []) -%}{%- set n.cost = n.cost - (r.change | float(0)) * (ps.d.get(r.start | string, states('@SELL_PRICE@')) | float(0)) -%}{%- endfor -%}
+          {%- set n.cost = n.cost + live.imp * states('@BUY_PRICE@') | float(0) - live.exp * states('@SELL_PRICE@') | float(0) -%}
+          {{ n.cost | round(2) }}
+[[/LIVE]]
 
   - triggers:
       - trigger: time_pattern
@@ -139,7 +170,7 @@ template:
         state: >-
           {%- set g = states('sensor.sigen_plant_grid_active_power') | float(0) -%}
           {%- if not has_value('sensor.sigen_plant_grid_active_power') -%}Offline
-          {%- elif g > 0.05 -%}{%- set h = now().hour -%}Buying {{ g | round(1) }} kW · {{ 'FREE' if @FREE_FROM@ <= h < @FREE_TO@ else ('@PEAK_PRICE@' if @PEAK_FROM@ <= h < @PEAK_TO@ else '@SHOULDER_PRICE@') }}
+          {%- elif g > 0.05 -%}{%- set h = now().hour -%}Buying {{ g | round(1) }} kW · [[FIXED]]{{ 'FREE' if @FREE_FROM@ <= h < @FREE_TO@ else ('@PEAK_PRICE@' if @PEAK_FROM@ <= h < @PEAK_TO@ else '@SHOULDER_PRICE@') }}[[/FIXED]][[LIVE]]{{ (states('@BUY_PRICE@') | float(0) * 100) | round(0) | int }}c[[/LIVE]]
           {%- elif g < -0.05 -%}Selling {{ (-g) | round(1) }} kW
           {%- else -%}Idle{%- endif -%}
       - name: Hub solar today
@@ -160,7 +191,7 @@ template:
           {%- set p = states('sensor.sigen_plant_battery_power') | float(0) -%}
           {%- set soc = states('sensor.sigen_plant_battery_state_of_charge') | float(0) -%}
           {%- if p > 0.1 -%}Charging {{ p | round(1) }} kW
-          {%- elif p < -0.1 -%}{%- set o = states('sensor.hub_battery_outlook') -%}Using {{ (-p) | round(1) }} kW{% if o == 'ok' %} · lasts to 11am{% elif o not in ['n/a', 'unknown', 'unavailable'] %} · out ~{{ o }}{% endif %}
+          {%- elif p < -0.1 -%}{%- set o = states('sensor.hub_battery_outlook') -%}Using {{ (-p) | round(1) }} kW{% if o == 'ok' %} · lasts to [[FIXED]]@FREE_FROM_LABEL@[[/FIXED]][[LIVE]]cheap power[[/LIVE]]{% elif o not in ['n/a', 'unknown', 'unavailable'] %} · out ~{{ o }}{% endif %}
           {%- elif soc >= 99 -%}Battery full
           {%- else -%}Battery idle{%- endif -%}
         unique_id: hub_battery
@@ -179,6 +210,7 @@ template:
           {%- set pn = (t | regex_findall_index('night ([0-9.]+)')) | float(14) if t is search('night [0-9.]+') else 14 -%}
           {%- set pa = (t | regex_findall_index('aircons ([0-9.]+)')) | float(2) if t is search('aircons [0-9.]+') else 2 -%}
           {%- set pm = (t | regex_findall_index('morning ([0-9.]+)')) | float(2) if t is search('morning [0-9.]+') else 2 -%}
+[[FIXED]]
           {%- if @FREE_FROM@ * 60 <= m < 18 * 60 -%}n/a
           {%- else -%}
             {%- set h6 = ((24 * 60 - m + 360) / 60) if m >= 18 * 60 else ([0, (360 - m) / 60] | max) -%}
@@ -190,6 +222,17 @@ template:
             {%- if avail >= need -%}ok
             {%- else -%}{{ (now() + timedelta(hours=h11 * avail / need if need > 0 else 0)).strftime('%-I:%M%p') | lower }}{%- endif -%}
           {%- endif -%}
+[[/FIXED]]
+[[LIVE]]
+          {%- set rsv = states('input_number.battery_reserve_soc') | float(10) -%}
+          @LIVE_RUNWAY@
+          {%- if cheap -%}n/a
+          {%- else -%}
+            {%- set avail = [0, (socp - rsv) / 100 * cap] | max -%}
+            {%- if avail >= need -%}ok
+            {%- else -%}{{ (now() + timedelta(hours=hrs * avail / need if need > 0 else 0)).strftime('%-I:%M%p') | lower }}{%- endif -%}
+          {%- endif -%}
+[[/LIVE]]
       - name: "Cost today · {{ state_attr('sensor.paid_grid_today', 'paid_kwh') }} kWh bought"
         unique_id: hub_paid_today
         icon: mdi:cash

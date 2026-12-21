@@ -115,6 +115,8 @@ Paste this into a new task, filling in the brackets:
 - **Say when the screen's wording confuses you.** "What's spare? I won't understand that" led to plain
   wording on the Nest Hub screen. Whoever reads it at the kitchen bench should get it in a second.
 - **Keep it in git.** Ask Claude to commit changes to your own copy of this repo as you go.
+- **Different house from the one this was built on?** Point Claude at [NEW_HOUSE.md](NEW_HOUSE.md) first:
+  it says what's general and what was specific to the original house (GloBird, Sigenergy, its planner).
 - **Your house goes in the config only.** Ask Claude to put every change for your house (entity names,
   tariff, extra alerts, which views) in `config/energy_monitoring.yaml`, never in the repo's shared files.
   Then updating is `git pull` and *"run install.py and doctor.py"*, and nothing of yours is lost.

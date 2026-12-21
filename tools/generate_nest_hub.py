@@ -6,9 +6,14 @@
 Usually you don't run this directly: tools/build.py and tools/install.py call it. The repo's
 dashboards/nest_hub_view.json and packages/nest_hub.yaml are the example output (tools/build.py --examples).
 
-The config's optional `nest_hub:` section sets the loads on the traffic light, the tariff (free, peak,
-feed-in and super-export windows and prices) and entity renames. Anything left out keeps the defaults
-below (GloBird ZEROHERO, washer / dryer / dishwasher). See docs/NEST_HUB.md.
+The config's optional `nest_hub:` section sets the loads on the traffic light, the tariff, the meters the
+screen reads and entity renames. Anything left out keeps the defaults below (Sigenergy meters, GloBird
+ZEROHERO, washer / dryer / dishwasher). See docs/NEST_HUB.md.
+
+Tariffs: `type: fixed` (time-of-use: free, peak, feed-in and super-export windows and prices) or
+`type: live` (a retailer with a live price sensor, e.g. Amber: the light waits for the forecast's next
+cheap interval instead of a fixed free window, and today's cost uses the actual 5-minute prices).
+The templates mark the parts that differ with [[FIXED]] ... [[/FIXED]] and [[LIVE]] ... [[/LIVE]].
 """
 import argparse
 import copy
@@ -34,6 +39,28 @@ DEFAULTS = {
         "feed_in": {"hours": [16, 23], "price": 0.02},
         "super_export": {"hours": [18, 21], "price": 0.10, "cap_kwh": 15},   # extra credit on top of feed-in
         "credit": {"amount": 1.0, "hours": [18, 21], "max_import_kwh_per_hour": 0.03},  # daily credit (ZeroHero)
+    },
+    # type: live (Amber and other live-price retailers). Prices in $/kWh; sell price positive = you're paid.
+    "live": {
+        "buy_price": "sensor.home_general_price",
+        "sell_price": "sensor.home_feed_in_price",
+        "buy_forecast": "sensor.home_general_forecast",   # attribute forecasts: [{start_time, per_kwh}, ...]
+        "cheap_below": 0.15,             # at or below this the light says GO, run anything
+        "expensive_above": 0.40,         # price dot turns red
+        "spike_above": 1.00,             # alert line
+        "supply": 1.40,                  # $ per day: daily supply + the retailer's fee per day
+    },
+    # What the screen reads. Each power meter: an entity, or {entity, sign, unit}. sign -1 if positive means
+    # exporting (grid) or discharging (battery); unit W if it reports watts. battery_capacity: entity or kWh.
+    "meters": {
+        "grid": "sensor.sigen_plant_grid_active_power",           # positive = buying
+        "solar": "sensor.sigen_plant_pv_power",
+        "house": "sensor.sigen_plant_consumed_power",
+        "battery": "sensor.sigen_plant_battery_power",            # positive = charging
+        "battery_soc": "sensor.sigen_plant_battery_state_of_charge",
+        "battery_capacity": "sensor.sigen_plant_rated_energy_capacity",
+        "grid_import_kwh": "sensor.power_meter_consumption",      # total kWh bought (only goes up)
+        "grid_export_kwh": "sensor.power_meter_exported",         # total kWh sold
     },
     "rename": {},                        # {entity id in the template: your entity id}
     # extra lines in the alert strip: {when: a Jinja test (no braces), text: what to show}
@@ -64,6 +91,52 @@ def cents(p):
 
 def num(x):
     return ("%g" % x) if isinstance(x, float) else str(x)
+
+
+POWER_METERS = ("grid", "solar", "house", "battery")
+
+# The live tariff's "how long must the battery last" maths, shared by the light and sensor.hub_battery_outlook.
+# Needs pn / pa / pm (night, aircon and morning kWh), soc and cap set before it. Sets pr, fi (prices now), cheap,
+# nx.t (next cheap interval) and nx.e (end of the current cheap run), hrs (hours until cheap), need (kWh) and
+# socp (battery level expected by 4pm if it keeps charging from solar).
+# Night hours (6pm-6am) use the night + aircon kWh; 6-10am the morning kWh; daytime is left to solar.
+LIVE_RUNWAY = (
+    "{%- set pr = states('@BUY_PRICE@') | float(0) -%}{%- set fi = states('@SELL_PRICE@') | float(0) -%}"
+    "{%- set cheap = has_value('@BUY_PRICE@') and pr <= @CHEAP_BELOW@ -%}"
+    "{%- set fcs = state_attr('@BUY_FORECAST@', 'forecasts') or [] -%}{%- set nx = namespace(t=none, e=none) -%}"
+    "{%- for f in fcs -%}{%- set fs = f.start_time | as_datetime -%}"
+    "{%- if nx.t is none and fs > now() and f.per_kwh | float(9) <= @CHEAP_BELOW@ -%}{%- set nx.t = fs -%}{%- endif -%}"
+    "{%- if cheap and nx.e is none and fs > now() and f.per_kwh | float(0) > @CHEAP_BELOW@ -%}{%- set nx.e = fs -%}{%- endif -%}"
+    "{%- endfor -%}"
+    "{%- set until = nx.t if nx.t is not none else (((fcs | last).end_time | as_datetime) if fcs | count > 0 else now() + timedelta(hours=12)) -%}"
+    "{%- set hrs = [0, (until - now()).total_seconds() / 3600] | max -%}"
+    "{%- set nh = namespace(n=0, d=0) -%}{%- for i in range((hrs * 4) | round(0, 'ceil') | int) -%}"
+    "{%- set hh = (now() + timedelta(minutes=15 * i)).hour -%}"
+    "{%- if hh >= 18 or hh < 6 -%}{%- set nh.n = nh.n + 0.25 -%}{%- elif hh < 10 -%}{%- set nh.d = nh.d + 0.25 -%}{%- endif -%}"
+    "{%- endfor -%}{%- set need = ((pn + pa) * nh.n / 12 + pm * nh.d / 4) / 0.8 -%}"
+    # charging from solar before 4pm: count half the current rate until then (capped at full)
+    "{%- set bnow = states('sensor.sigen_plant_battery_power') | float(0) -%}"
+    "{%- set h16 = [0, (16 * 60 - now().hour * 60 - now().minute) / 60] | max if now().hour >= 6 else 0 -%}"
+    "{%- set socp = [100, soc + ([0, bnow] | max) * 0.5 * h16 / cap * 100] | min if cap > 0 else soc -%}")
+
+
+def meter(c, key):
+    """(entity, factor) for a meter: factor = sign / 1000 for W."""
+    m = c["meters"][key]
+    if isinstance(m, dict):
+        ent, sign, unit = m["entity"], m.get("sign", 1), str(m.get("unit", "kW"))
+    else:
+        ent, sign, unit = m, 1, "kW"
+    return ent, sign * (0.001 if unit == "W" else 1)
+
+
+def select(text, mode):
+    """Keep the [[FIXED]] or [[LIVE]] parts of a template."""
+    drop, keep = ("LIVE", "FIXED") if mode == "fixed" else ("FIXED", "LIVE")
+    text = re.sub(r"(?ms)^\[\[%s\]\]\n.*?^\[\[/%s\]\]\n" % (drop, drop), "", text)
+    text = re.sub(r"(?s)\[\[%s\]\].*?\[\[/%s\]\]" % (drop, drop), "", text)
+    text = re.sub(r"(?m)^\[\[/?%s\]\]\n" % keep, "", text)
+    return re.sub(r"\[\[/?%s\]\]" % keep, "", text)
 
 
 def values(c):
@@ -109,6 +182,33 @@ def fill(text, vals, rename):
     return text
 
 
+def live_values(c, vals):
+    lv = c["live"]
+    vals.update({"BUY_PRICE": lv["buy_price"], "SELL_PRICE": lv["sell_price"], "BUY_FORECAST": lv["buy_forecast"],
+                 "CHEAP_BELOW": num(float(lv["cheap_below"])), "EXPENSIVE_ABOVE": num(float(lv["expensive_above"])),
+                 "SPIKE_ABOVE": num(float(lv["spike_above"]))})
+    if str(c["tariff"].get("type", "fixed")) == "live":
+        vals["SUPPLY"] = num(float(lv["supply"]))
+
+
+def apply_meters(text, c, json_text):
+    """Swap the default (Sigenergy) meter entities for the config's, with sign and unit factors."""
+    for key, default in DEFAULTS["meters"].items():
+        mine = c["meters"].get(key, default)
+        if key == "battery_capacity" and isinstance(mine, (int, float)):
+            text = text.replace("states('%s') | float(32.24)" % default, num(float(mine)))
+            q = '\\"%s\\"' % default if json_text else '"%s"' % default
+            text = text.replace(q + ", ", "").replace(", " + q, "")
+            continue
+        ent = mine["entity"] if isinstance(mine, dict) else mine
+        text = re.sub(r"(?<![\w.])%s(?![\w])" % re.escape(default), ent, text)
+        if key in POWER_METERS:
+            _, k = meter(c, key)
+            if k != 1:
+                text = text.replace("states('%s') | float(0)" % ent, "(states('%s') | float(0) * %s)" % (ent, num(float(k))))
+    return text
+
+
 def build(config_path=None):
     """(view, package text) for a config file (or a config dict). The config's top-level `rename:` applies too;
     nest_hub.rename wins where both name the same entity."""
@@ -119,11 +219,19 @@ def build(config_path=None):
     cfg = cfg or {}
     c = merge(DEFAULTS, cfg.get("nest_hub"))
     rename = dict(cfg.get("rename") or {}, **(c["rename"] or {}))
+    mode = str(c["tariff"].get("type", "fixed"))
+    if mode not in ("fixed", "live"):
+        raise SystemExit("nest_hub.tariff.type must be fixed or live, not %r" % mode)
     vals = values(c)
+    live_values(c, vals)
     vals["EXTRA_ALERTS"] = alerts_jinja(c.get("extra_alerts"))
-    view = json.loads(fill(open(os.path.join(ROOT, "templates", "nest_hub_view.json"), encoding="utf-8").read(), vals, rename))
-    pkg = fill(open(os.path.join(ROOT, "templates", "nest_hub.yaml"), encoding="utf-8").read(), vals, rename)
-    return view, pkg
+    out = []
+    for name, is_json in (("nest_hub_view.json", True), ("nest_hub.yaml", False)):
+        text = select(open(os.path.join(ROOT, "templates", name), encoding="utf-8").read(), mode)
+        text = text.replace("@LIVE_RUNWAY@", LIVE_RUNWAY)
+        text = apply_meters(fill(text, vals, rename), c, is_json)
+        out.append(text)
+    return json.loads(out[0]), out[1]
 
 
 def darken(view):

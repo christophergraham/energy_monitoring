@@ -5,6 +5,10 @@ without buying expensive power later?** The screen also shows the weather, solar
 and the grid. It is a Home Assistant dashboard cast to a Google Nest Hub (or any Chromecast screen), with a
 dark version at night.
 
+**It needs a home battery.** The light is about whether the battery will last until power is cheap again;
+without a battery there's nothing for it to judge. It works with a time-of-use tariff (fixed free / peak
+hours, the default) or a live-price retailer such as Amber (see [Live prices](#live-prices-amber-and-similar)).
+
 | GO | CAUTION | STOP |
 |---|---|---|
 | ![GO](img/nest_hub_go.png) | ![CAUTION](img/nest_hub_caution.png) | ![STOP](img/nest_hub_stop.png) |
@@ -18,6 +22,9 @@ dark version at night.
 | GO | 11am–2pm (free power), or exporting over 1.5 kW with the battery at 95%+, or the battery can cover the biggest load and still last until 11am | "Enough battery for all of these", all ✓ |
 | CAUTION | The battery lasts until 11am, but not with every load added | ✓ green for loads that fit, ✗ yellow for loads that don't |
 | STOP | Only when the battery **will run out** before 11am, or already has | "Battery runs out ~3:40am" / "Battery empty, buying from grid" |
+
+(Times here are for the default tariff; with live prices "11am" becomes the next cheap interval: see
+[Live prices](#live-prices-amber-and-similar).)
 
 The calculation: battery energy above the reserve, minus what the house needs until the free window at 11am.
 The need is the night, aircon and morning estimate from a battery planner (`input_text.battery_plan_breakdown`,
@@ -68,8 +75,8 @@ How to install and set up each integration below: [INTEGRATIONS.md](INTEGRATIONS
 
 | What | Entities in the template | Needed for |
 |---|---|---|
-| Battery / inverter | `sensor.sigen_plant_battery_state_of_charge`, `_battery_power`, `_pv_power`, `_consumed_power`, `_grid_active_power`, `_rated_energy_capacity` | The light, the energy panel |
-| Grid meter energy | `sensor.power_meter_consumption`, `sensor.power_meter_exported` (kWh, increasing) | Cost today, paid grid today |
+| Battery / inverter | `sensor.sigen_plant_battery_state_of_charge`, `_battery_power`, `_pv_power`, `_consumed_power`, `_grid_active_power`, `_rated_energy_capacity` | The light, the energy panel. Set in `nest_hub.meters:` (see [Other batteries and inverters](#other-batteries-and-inverters)) |
+| Grid meter energy | `sensor.power_meter_consumption`, `sensor.power_meter_exported` (kWh, increasing) | Cost today, paid grid today. Also in `nest_hub.meters:` |
 | Weather | `weather.forecast_home`, `sensor.outside_temperature`, `sensor.outside_temperature_trend` | Weather panel, rain alert |
 | Inside | `sensor.inside_temperature`, `sensor.inside_temperature_trend` | Bottom row |
 | Solar today | `sensor.daily_solar_energy` (the example config renames it to the Sigen's `sensor.sigen_plant_pv_daily_generation`) | Solar line |
@@ -78,6 +85,63 @@ How to install and set up each integration below: [INTEGRATIONS.md](INTEGRATIONS
 
 **Hardware and network:** a Google Nest Hub (or any Chromecast screen) with a fixed IP address on your
 router, on the same network as Home Assistant.
+
+## Other batteries and inverters
+
+The screen is written for Sigenergy's readings: power in **kW**, grid **positive when buying**, battery
+**positive when charging**. Many inverters do it differently (Huawei's grid meter is positive when
+exporting; some report W). Renaming the entity isn't enough then: the numbers would be wrong. Describe your
+meters in `nest_hub.meters:` instead, and the generator converts them:
+
+```yaml
+nest_hub:
+  meters:
+    grid: {entity: sensor.my_grid_power, sign: -1, unit: W}   # sign -1: positive means exporting
+    solar: {entity: sensor.my_pv_power, unit: W}
+    house: sensor.my_house_power                              # kW, nothing to convert
+    battery: {entity: sensor.my_battery_power, sign: -1}      # sign -1: positive means discharging
+    battery_soc: sensor.my_battery_level
+    battery_capacity: 13.5                                    # kWh, or a sensor
+    grid_import_kwh: sensor.my_grid_import_total              # kWh bought, only goes up
+    grid_export_kwh: sensor.my_grid_export_total
+```
+
+`python tools/doctor.py config/energy_monitoring.yaml` checks each one exists, is in the unit you said,
+and that grid + solar − battery charging ≈ house with your signs (a flipped sign is off by twice the
+battery or grid power, so it shows).
+
+## Live prices (Amber and similar)
+
+With a retailer whose price changes every 5 or 30 minutes there's no fixed free window. Set
+`tariff: {type: live}` and point `live:` at the price sensors (the Amber Electric integration's names are
+the defaults):
+
+```yaml
+nest_hub:
+  tariff: {type: live}
+  live:
+    buy_price: sensor.home_general_price          # $/kWh now
+    sell_price: sensor.home_feed_in_price         # $/kWh you're paid now (negative = exporting costs you)
+    buy_forecast: sensor.home_general_forecast    # forecasts: [{start_time, per_kwh}, ...]
+    cheap_below: 0.15                             # GO, run anything, at or below this
+    expensive_above: 0.40                         # the price dot turns red
+    spike_above: 1.00                             # alert line
+    supply: 1.80                                  # $ per day: supply charge + Amber's fee per day
+```
+
+What changes on the screen:
+
+| | Time-of-use (default) | Live prices |
+|---|---|---|
+| GO, run anything | 11am–2pm free window | the price now is at or below `cheap_below` |
+| "Will the battery last?" | until the free window at 11am | until the forecast's next cheap interval (or the end of the forecast, about 16 h, if none) |
+| Afternoon | not judged (free window, then selling) | counts half the current solar charging rate until 4pm |
+| Price dot | FREE / peak price; what you're paid when selling | the actual price now (green cheap, yellow, red expensive); feed-in when selling |
+| Status line | free until 2pm / left over to sell 6–9pm / lasts until 11am | cheap until 3pm / selling at 9c / battery lasts until cheap power at 10:30am |
+| Alerts | bill mismatch (GloBird) | price spike; exporting costs money |
+| Cost today | fixed prices per hour band, credits | each 5 minutes' kWh × that 5 minutes' actual price, plus `supply` |
+
+Leave out `bill_check.yaml` and `bill_check_alert.yaml` (they check a GloBird bill).
 
 ## Install by hand
 

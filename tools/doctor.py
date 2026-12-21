@@ -13,6 +13,7 @@ what to do. Checks:
   installed  the files in Home Assistant are the ones tools/install.py would write now (no local edits,
              nothing out of date after a git pull), the detector is running this repo's version
   ha         pyscript loaded, packages enabled, Nest Hub prerequisites (card-mod, casting), hub sensors have values
+  nest       the screen's meters exist, are in the unit the config says and add up with its signs; live prices
 """
 import argparse
 import datetime
@@ -153,7 +154,7 @@ def main():
             pv, bat = W(m["solar_power"]), W(m["battery_power"], m.get("battery_sign", 1))
             if pv is not None and bat is not None:
                 gap = sum(g) + pv - bat - house
-                ok = abs(gap) <= max(400, 0.15 * max(house, 1))
+                ok = abs(gap) <= max(400, 0.1 * (abs(sum(g)) + abs(pv) + abs(bat) + abs(house)))   # losses ~5-10%
                 report("ok" if ok else "WARN", "signs: energy balance",
                        "grid %.0f + solar %.0f - battery charging %.0f vs house %.0f (gap %.0f W)%s"
                        % (sum(g), pv, bat, house, gap, "" if ok else
@@ -262,6 +263,44 @@ def main():
         entries = ha.rest("/api/config/config_entries/entry") or []
         cast = any(e.get("domain") == "continuously_casting_dashboards" for e in entries)
         report("ok" if cast else "WARN", "nest: casting", "" if cast else "Continuously Casting Dashboards isn't set up (docs/NEST_HUB.md)")
+        import generate_nest_hub as gnh
+        nc = gnh.merge(gnh.DEFAULTS, cfg.get("nest_hub"))
+        rn = dict(cfg.get("rename") or {}, **(nc.get("rename") or {}))
+        flows = {}
+        for key in gnh.DEFAULTS["meters"]:
+            spec = nc["meters"].get(key)
+            if key == "battery_capacity" and isinstance(spec, (int, float)):
+                continue
+            ent = spec["entity"] if isinstance(spec, dict) else spec
+            ent = rn.get(ent, ent)
+            s = states.get(ent)
+            if s is None or s["state"] in ("unavailable", "unknown"):
+                report("FAIL" if s is None else "WARN", "nest meter " + key, "%s %s - set nest_hub.meters.%s"
+                       % (ent, "doesn't exist" if s is None else "has no value", key))
+                continue
+            if key in gnh.POWER_METERS:
+                unit = (s.get("attributes") or {}).get("unit_of_measurement")
+                want = str(spec.get("unit", "kW")) if isinstance(spec, dict) else "kW"
+                if unit != want:
+                    report("FAIL", "nest meter " + key, "%s is in %s but the config says %s: add unit: %s" % (ent, unit, want, unit))
+                    continue
+                _, k = gnh.meter(nc, key)
+                flows[key] = num(s) * k
+        if len(flows) == 4:
+            gap = flows["grid"] + flows["solar"] - flows["battery"] - flows["house"]
+            ok = abs(gap) <= max(0.4, 0.1 * sum(abs(x) for x in flows.values()))   # losses ~5-10%
+            report("ok" if ok else "FAIL", "nest meter signs",
+                   "grid %.1f + solar %.1f - battery charging %.1f vs house %.1f kW%s" % (flows["grid"], flows["solar"], flows["battery"],
+                   flows["house"], "" if ok else " - doesn't add up: check sign: -1 on nest_hub.meters.grid / battery"))
+        if str((nc.get("tariff") or {}).get("type", "fixed")) == "live":
+            lv = nc["live"]
+            for key in ("buy_price", "sell_price", "buy_forecast"):
+                s = states.get(lv[key])
+                good = s is not None and s["state"] not in ("unavailable", "unknown")
+                if good and key == "buy_forecast":
+                    good = bool((s.get("attributes") or {}).get("forecasts"))
+                report("ok" if good else "FAIL", "nest live " + key, "%s%s" % (lv[key], "" if good else
+                       " - missing, no value or no forecasts attribute: set nest_hub.live.%s" % key))
         hub = [e for e in states if e.startswith("sensor.hub_")]
         bad = [e for e in hub if states[e]["state"] in ("unavailable", "unknown")]
         report("WARN" if bad or not hub else "ok", "nest: hub sensors",
