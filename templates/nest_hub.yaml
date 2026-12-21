@@ -72,6 +72,7 @@ template:
           {%- for r in st.get('sensor.power_meter_consumption', []) -%}{%- set n.c = n.c + (r.change | float(0)) * (pb.d.get(r.start | string, states('@BUY_PRICE@')) | float(0)) -%}{%- endfor -%}
           {{ (n.c + live.imp * states('@BUY_PRICE@') | float(0)) | round(2) }}
 [[/LIVE]]
+[[FIXED]]
         attributes:
           paid_kwh: >-
             {%- set rows = imp.statistics.get('sensor.power_meter_consumption', []) if imp.statistics is defined else [] -%}
@@ -89,6 +90,15 @@ template:
             {%- endfor -%}
             {{ n.k | round(1) }}
 
+[[/FIXED]]
+[[LIVE]]
+        attributes:
+          paid_kwh: >-
+            {%- set rows = imp.statistics.get('sensor.power_meter_consumption', []) if imp.statistics is defined else [] -%}
+            {{ ((rows | map(attribute='change') | map('float', 0) | sum) + live.imp) | round(1) }}
+          free_kwh: 0
+
+[[/LIVE]]
       - name: Cost today
         unique_id: cost_today
         icon: mdi:cash-register
