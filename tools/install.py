@@ -253,8 +253,11 @@ def main():
     if ha and changes:
         if restart:
             if a.restart:
-                ha.rest("/api/services/homeassistant/restart", {})
-                print("restarting Home Assistant")
+                try:
+                    ha.rest("/api/services/homeassistant/restart", {})
+                except Exception:
+                    pass   # Home Assistant drops the connection as it restarts
+                print("restarting Home Assistant (back in a minute or two)")
             else:
                 print("RESTART NEEDED (new or removed packages, or sensor platforms changed): Settings > System > restart,\n"
                       "or re-run with --restart.")
