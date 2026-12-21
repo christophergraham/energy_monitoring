@@ -231,6 +231,7 @@ def main():
 
     # 6. views
     if vchanges:
+        os.makedirs(bk, exist_ok=True)  # a views-only update has no file backups, so the folder may not exist yet
         json.dump({str(k): v for k, v in view_boards.items()}, open(os.path.join(bk, "dashboards.json"), "w", encoding="utf-8"),
                   indent=1, ensure_ascii=False)
         for kind, key, d, body in vchanges:

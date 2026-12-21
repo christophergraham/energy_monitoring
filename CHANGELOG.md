@@ -3,6 +3,14 @@
 The detector was built and tested live over a few days in November 2026. Each step was a response to a real
 mistake in the house. See docs/LEARNINGS.md for why.
 
+## 2026-12-21 (late): the Nest light counts battery losses on the appliances too
+- **Fix:** the spare battery was compared with the appliances' kWh at face value, while the house's own
+  overnight use already had the 0.8 charge/discharge allowance. Spare now counts in appliance kWh, so GO
+  was about 20% too generous before.
+- **GO means all the loads fit together** (it was: the biggest one fits, while saying "all of these").
+  CAUTION when only some fit; the ✓/✗ list still marks each load on its own.
+- `install.py`: an update that changes only views no longer fails creating its backup.
+
 ## 2026-12-21 (night): other inverters, live prices (Amber), a new-house checklist
 - **Nest Hub screen with other meters:** `nest_hub.meters:` names the screen's grid, solar, house and battery
   readings, each with a `sign` and `unit` (W or kW), the battery level and capacity (a sensor or a number)
