@@ -113,7 +113,7 @@ LIVE_RUNWAY = (
     "{%- set nh = namespace(n=0, d=0) -%}{%- for i in range((hrs * 4) | round(0, 'ceil') | int) -%}"
     "{%- set hh = (now() + timedelta(minutes=15 * i)).hour -%}"
     "{%- if hh >= 18 or hh < 6 -%}{%- set nh.n = nh.n + 0.25 -%}{%- elif hh < 10 -%}{%- set nh.d = nh.d + 0.25 -%}{%- endif -%}"
-    "{%- endfor -%}{%- set need = ((pn + pa) * nh.n / 12 + pm * nh.d / 4) / 0.8 -%}"
+    "{%- endfor -%}{%- set need = ((pn + pa) * nh.n / 12 + pm * nh.d / 4) / 0.95 -%}"
     # charging from solar before 4pm: count half the current rate until then (capped at full)
     "{%- set bnow = states('sensor.sigen_plant_battery_power') | float(0) -%}"
     "{%- set h16 = [0, (16 * 60 - now().hour * 60 - now().minute) / 60] | max if now().hour >= 6 else 0 -%}"

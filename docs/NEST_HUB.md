@@ -19,8 +19,8 @@ hours, the default) or a live-price retailer such as Amber (see [Live prices](#l
 
 | Light | When | Underneath |
 |---|---|---|
-| GO | 11am–2pm (free power), or exporting over 1.5 kW with the battery at 95%+, or the battery can cover all the loads together and still last until 11am (appliance kWh count 25% extra for battery losses; while the battery is charging, half the current charge rate is counted until 11am in the morning, or until 5pm in the afternoon) | "Enough battery for all of these", all ✓ |
-| CAUTION | The battery lasts until 11am, but not with every load added | ✓ green for loads that fit, ✗ yellow for loads that don't |
+| GO | 11am–2pm (free power), or exporting over 1.5 kW of spare solar with the battery at 95%+ (not the battery being sold), or running all the loads together would buy at most about 50c of power before 11am | "Enough battery for all of these", all ✓ |
+| CAUTION | Only when running everything would cost more than that: the battery lasts until 11am, but not with every load added | ✓ green for loads that fit, ✗ yellow for a load that would buy more than about 50c |
 | STOP | Only when the battery **will run out** before 11am, or already has | "Battery runs out ~3:40am" / "Battery empty, buying from grid" |
 
 (Times here are for the default tariff; with live prices "11am" becomes the next cheap interval: see
@@ -29,7 +29,10 @@ hours, the default) or a live-price retailer such as Amber (see [Live prices](#l
 The calculation: battery energy above the reserve, minus what the house needs until the free window at 11am.
 The need is the night, aircon and morning estimate from a battery planner (`input_text.battery_plan_breakdown`,
 text like `night 7.8 + aircons 0.0 + morning 0.7 kWh`). Without a planner, it assumes 14 / 2 / 2 kWh.
-Each load's kWh is the 80th percentile of a day of use from its smart plug (washer 1.1, dryer 2.2,
+Battery losses are counted once (5%, on both the house's need and the appliances), and a load still "fits" if
+it would leave the house short by up to 0.8 kWh, about 50c at peak price: that isn't worth a warning. While the
+battery is charging, half the current charge rate is counted until 11am in the morning, or until 5pm in the
+afternoon. Each load's kWh is the 80th percentile of a day of use from its smart plug (washer 1.1, dryer 2.2,
 dishwasher 1.5). Change them to your own.
 
 Why STOP only means "runs out": early versions showed CAUTION or STOP whenever the battery was near its

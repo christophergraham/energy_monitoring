@@ -184,7 +184,7 @@ template:
             {%- set h6 = ((24 * 60 - m + 360) / 60) if m >= 18 * 60 else ([0, (360 - m) / 60] | max) -%}
             {%- set h6 = [h6, 12] | min -%}
             {%- set mo = pm if (m >= 18 * 60 or m < 360) else pm * (660 - m) / 300 -%}
-            {%- set need = ((pn + pa) * h6 / 12 + mo) / 0.8 -%}
+            {%- set need = ((pn + pa) * h6 / 12 + mo) / 0.95 -%}
             {%- set avail = [0, (soc - states('input_number.battery_reserve_soc') | float(10)) / 100 * cap] | max -%}
             {%- set h11 = ((24 * 60 - m + 660) / 60) if m >= 18 * 60 else (660 - m) / 60 -%}
             {%- if avail >= need -%}ok
