@@ -86,7 +86,7 @@ template:
           {%- set nowrow = now().isoformat() -%}
           {%- for r in st.get('sensor.power_meter_consumption', []) + [{'start': nowrow, 'change': live.imp}] -%}
             {%- set kwh = (r.change | float(0)) -%}{%- set t = r.start | as_datetime | as_local -%}{%- set h = t.hour -%}
-            {%- if 11 <= h < 14 -%}{%- set over = [0, n.fr + kwh - 50] | max - [0, n.fr - 50] | max -%}{%- set n.fr = n.fr + kwh -%}{%- set n.cost = n.cost + over * 0.55 -%}
+            {%- if 11 <= h < 14 -%}{%- set over = [0, n.fr + kwh - 50] | max - [0, n.fr - 50] | max -%}{%- set n.fr = n.fr + kwh -%}{%- set n.cost = n.cost + over * 0.31 -%}
             {%- elif 16 <= h < 23 -%}{%- set n.cost = n.cost + kwh * 0.605 -%}{%- else -%}{%- set n.cost = n.cost + kwh * 0.55 -%}{%- endif -%}
             {%- if 18 <= h < 21 -%}{%- set hr.d = hr.d | combine({h | string: hr.d.get(h | string, 0) + kwh}) -%}{%- endif -%}
           {%- endfor -%}

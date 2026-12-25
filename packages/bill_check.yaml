@@ -3,7 +3,7 @@
 #
 # Tariff (your bill): supply $1.815/day; buying 60.5c 4-11pm, 0c 11am-2pm, 55c other times;
 # feed-in 2c 4-11pm (0c other times; GloBird's SOLAR line quantity is ALL the day's export, only 4-11pm is paid); super export +10c on the first 15 kWh 6-9pm;
-# ZeroHero $1/day if no hour 6-9pm buys more than 0.03 kWh. Free 11am-2pm is capped at 50 kWh/day (over that counted at 55c - assumed).
+# ZeroHero $1/day if no hour 6-9pm buys more than 0.03 kWh. Free 11am-2pm is capped at 50 kWh/day (over that charged ~31c, from the 25 Dec bill).
 
 # 19 Dec 2026: the meter estimate includes an allowance for the grid trickle GloBird's meter records and the Huawei
 # meter doesn't (its counter moves in 0.01 kWh steps). Two parts, both only while the house is NOT exporting in paid
@@ -116,7 +116,7 @@ template:
             {%- set fover = [0, m.free - 50] | max -%}
             {%- set zh_ok = m.zh <= 0.03 -%}
             {%- set meter = {'usage_kwh': (m.free + m.sh + m.pk) | round(2), 'free_kwh': m.free | round(2), 'shoulder_kwh': m.sh | round(2), 'peak_kwh': m.pk | round(2),
-                 'usage': (m.sh * 0.55 + m.pk * 0.605 + fover * 0.55 + trickle) | round(2), 'trickle': trickle | round(3), 'quiet_hours': (qh | round(1)) if qh is not none else none, 'cross_phase_kwh': t.cx | round(1), 'free_over_cap_kwh': fover | round(2), 'solar_kwh': m.f411 | round(2), 'export_all_kwh': m.expall | round(2), 'solar': (- m.f411 * 0.02) | round(2),
+                 'usage': (m.sh * 0.55 + m.pk * 0.605 + fover * 0.31 + trickle) | round(2), 'trickle': trickle | round(3), 'quiet_hours': (qh | round(1)) if qh is not none else none, 'cross_phase_kwh': t.cx | round(1), 'free_over_cap_kwh': fover | round(2), 'solar_kwh': m.f411 | round(2), 'export_all_kwh': m.expall | round(2), 'solar': (- m.f411 * 0.02) | round(2),
                  'super_kwh': sup | round(2), 'super': (- sup * 0.10) | round(2), 'zerohero': -1.0 if zh_ok else 0.0, 'supply': 1.82} -%}
             {%- set g = namespace(usage=0.0, usage_kwh=0.0, solar=0.0, solar_kwh=0.0, super=0.0, super_kwh=0.0, zerohero=0.0, supply=0.0, other=0.0) -%}
             {%- for x in (state_attr('sensor.globird_energy_recent_cost_total', 'daily') or []) if x.date == gday -%}
@@ -138,7 +138,7 @@ template:
               {%- set R.l = R.l + ['Grid usage: GloBird $%.2f vs meter $%.2f (%.1f kWh paid on the meter).' | format(gl.usage, meter.usage, meter.shoulder_kwh + meter.peak_kwh)] -%}
             {%- endif -%}
             {%- if fover > 0 -%}
-              {%- set R.l = R.l + ['%.1f kWh bought 11am-2pm was over the 50 kWh/day free limit (counted at 55c).' | format(fover)] -%}
+              {%- set R.l = R.l + ['%.1f kWh bought 11am-2pm was over the 50 kWh/day free limit (counted at 31c).' | format(fover)] -%}
             {%- endif -%}
             {%- if (meter.shoulder_kwh + meter.peak_kwh) >= 0.3 -%}
               {%- if unseen >= 0.3 -%}

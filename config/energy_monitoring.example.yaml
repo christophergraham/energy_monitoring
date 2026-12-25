@@ -115,7 +115,8 @@ nest_hub:
     supply: 1.815                 # $ per day
     shoulder: 0.55                # $/kWh outside the free and peak windows
     free: [11, 14]                # hours [from, to): free grid power. The battery only has to last until "from".
-    free_cap_kwh: 50              # free kWh per day before the shoulder price applies (0 = no cap)
+    free_cap_kwh: 50              # free kWh per day (0 = no cap)
+    free_over_cap_price: 0.31     # $/kWh for free-window kWh over the cap (GloBird charged ~31c); default: shoulder
     peak: [16, 23]
     peak_price: 0.605
     feed_in: {hours: [16, 23], price: 0.02}

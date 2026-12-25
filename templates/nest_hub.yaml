@@ -115,7 +115,7 @@ template:
           {%- set nowrow = now().isoformat() -%}
           {%- for r in st.get('sensor.power_meter_consumption', []) + [{'start': nowrow, 'change': live.imp}] -%}
             {%- set kwh = (r.change | float(0)) -%}{%- set t = r.start | as_datetime | as_local -%}{%- set h = t.hour -%}
-            {%- if @FREE_FROM@ <= h < @FREE_TO@ -%}{%- set over = [0, n.fr + kwh - @FREE_CAP@] | max - [0, n.fr - @FREE_CAP@] | max -%}{%- set n.fr = n.fr + kwh -%}{%- set n.cost = n.cost + over * @SHOULDER@ -%}
+            {%- if @FREE_FROM@ <= h < @FREE_TO@ -%}{%- set over = [0, n.fr + kwh - @FREE_CAP@] | max - [0, n.fr - @FREE_CAP@] | max -%}{%- set n.fr = n.fr + kwh -%}{%- set n.cost = n.cost + over * @FREE_OVER@ -%}
             {%- elif @PEAK_FROM@ <= h < @PEAK_TO@ -%}{%- set n.cost = n.cost + kwh * @PEAK@ -%}{%- else -%}{%- set n.cost = n.cost + kwh * @SHOULDER@ -%}{%- endif -%}
             {%- if @ZH_FROM@ <= h < @ZH_TO@ -%}{%- set hr.d = hr.d | combine({h | string: hr.d.get(h | string, 0) + kwh}) -%}{%- endif -%}
           {%- endfor -%}

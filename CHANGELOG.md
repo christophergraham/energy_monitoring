@@ -3,6 +3,14 @@
 The detector was built and tested live over a few days in November 2026. Each step was a response to a real
 mistake in the house. See docs/LEARNINGS.md for why.
 
+## 2026-12-26: free kWh over the daily cap priced from the bill; weather falls back to the forecast
+- **`tariff.free_over_cap_price`** (new, default 0.31): free-window kWh over `free_cap_kwh` were counted at the
+  shoulder price (55c). GloBird's bill for 25 Dec 2026 (54.96 kWh in 11am-2pm, $1.81 usage) puts the overflow at
+  about 31c, so "Cost today" was ~$1 high on a day over the cap. Leave the key out to keep the shoulder price.
+- **Bill check** (`bill_check.yaml`): the meter estimate counts the overflow at 31c too.
+- **Nest Hub weather tile**: when the outdoor temperature sensor is offline it shows the weather entity's
+  temperature in grey (and leaves out the warming/cooling trend) instead of "offline".
+
 ## 2026-12-22: the Nest light counts solar still to come
 - While the battery is charging, the light counts half the current charge rate still to come: until free
   power starts in the morning, and until 5pm in the afternoon (as live-price mode already did). A sunny

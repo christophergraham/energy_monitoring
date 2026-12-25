@@ -33,7 +33,8 @@ DEFAULTS = {
         "supply": 1.815,                 # $ per day
         "shoulder": 0.55,                # $/kWh outside the free and peak windows
         "free": [11, 14],                # hours [from, to): free grid power (and the battery only has to last until "from")
-        "free_cap_kwh": 50,              # free kWh per day before the shoulder price applies (0 = no cap)
+        "free_cap_kwh": 50,              # free kWh per day (0 = no cap)
+        "free_over_cap_price": 0.31,     # $/kWh for free-window kWh over the cap (GloBird ~31c, from a 25 Dec 2026 bill)
         "peak": [16, 23],
         "peak_price": 0.605,
         "feed_in": {"hours": [16, 23], "price": 0.02},
@@ -151,6 +152,7 @@ def values(c):
         "LOADS": "[" + ", ".join("('%s', %s)" % (l["name"].replace("'", ""), num(float(l["kwh"]))) for l in c["loads"]) + "]",
         "FREE_FROM": f0, "FREE_TO": f1, "FREE_FROM_MIN": f0 * 60, "MORNING_MIN": max(60, (f0 - 6) * 60),
         "FREE_FROM_LABEL": hour_label(f0), "FREE_TO_LABEL": hour_label(f1), "FREE_CAP": t.get("free_cap_kwh") or 9999,
+        "FREE_OVER": num(t["free_over_cap_price"] if t.get("free_over_cap_price") is not None else t["shoulder"]),
         "PEAK_FROM": p0, "PEAK_TO": p1, "PEAK_TO_LABEL": hour_label(p1), "PEAK": num(t["peak_price"]),
         "PEAK_PRICE": cents(t["peak_price"]), "SHOULDER": num(t["shoulder"]), "SHOULDER_PRICE": cents(t["shoulder"]),
         "SUPPLY": num(t["supply"]),
