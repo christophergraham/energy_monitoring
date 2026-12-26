@@ -27,7 +27,8 @@ template:
                        'sensor.sonoff_1001e87833_power',
                        'sensor.smart_plug_mini_power_6',
                        'sensor.smart_plug_mini_power_10',
-                       'sensor.hot_water_power'] -%}
+                       'sensor.hot_water_power',
+                       'sensor.sonoff_1001e8783f_power_fallback'] -%}
         {%- set v = states(e) | float(0) * (1000 if state_attr(e, 'unit_of_measurement') == 'kW' else 1) -%}
         {%- set ns.t = ns.t + (v | abs if e in ['sensor.hot_water_power'] else v) -%}
       {%- endfor -%}

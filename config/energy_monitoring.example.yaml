@@ -53,9 +53,12 @@ meters:
 # (check by switching it on and watching the phase readings). energy = its kWh sensor for the Energy
 # dashboard. always_busy: true for things that run most of the time (fridges, pumps) so the
 # detector doesn't list them as "running at the same time" clues. abs: true if it reports negative watts.
+# fallback: true if its plug sometimes drops off WiFi while the device keeps running: the detector then puts
+# the matching unexplained load on that phase down to the device (sensor.<plug entity>_fallback) instead of a mystery
+# load. fallback_watts: its usual running watts, until the detector has seen the plug report a run.
 plugs:
   - {entity: sensor.sonoff_1001e87340_power,     name: Aircon upstairs,   phase: a, energy: sensor.sonoff_1001e87340_energy_day}
-  - {entity: sensor.sonoff_1001e8783f_power,     name: Pool heat pump,    phase: a, energy: sensor.sonoff_1001e8783f_energy_day}
+  - {entity: sensor.sonoff_1001e8783f_power,     name: Pool heat pump,    phase: a, energy: sensor.sonoff_1001e8783f_energy_day, fallback: true, fallback_watts: 2900}
   - {entity: sensor.fishpond_current_consumption, name: Pool solar,       phase: a, energy: sensor.serverroom_today_s_consumption, always_busy: true}
   - {entity: sensor.smart_plug_mini_power_4,     name: Freezer,           phase: a, energy: sensor.smart_plug_mini_energy_4, always_busy: true}
   - {entity: sensor.smart_plug_mini_power_8,     name: TV downstairs,     phase: a, energy: sensor.smart_plug_mini_energy_8}

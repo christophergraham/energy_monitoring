@@ -54,10 +54,12 @@ def build(cfg, src):
     house = m["house_power"]
     out = []
 
-    # house untracked: house minus every plug
+    # house untracked: house minus every plug (and, for plugs with fallback: true, the detector's estimate of the
+    # device while its plug is offline - 0 W whenever the plug is reporting, so nothing is counted twice)
     absl = [p["entity"] for p in plugs if p.get("abs")]
+    fbs = ["sensor." + p["entity"].split(".", 1)[-1] + "_fallback" for p in plugs if p.get("fallback")]
     out.append(sensor("House untracked power", "house_untracked_power", "mdi:help-circle-outline",
-                      "{%- set ns = namespace(t=0) -%}\n" + SUM("t", [p["entity"] for p in plugs], absl) +
+                      "{%- set ns = namespace(t=0) -%}\n" + SUM("t", [p["entity"] for p in plugs] + fbs, absl) +
                       "\n{{ (%s - ns.t) | round(0) }}" % W(house),
                       "{{ has_value('%s') }}" % house,
                       "House use minus everything with its own meter."))

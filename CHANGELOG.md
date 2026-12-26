@@ -3,6 +3,17 @@
 The detector was built and tested live over a few days in November 2026. Each step was a response to a real
 mistake in the house. See docs/LEARNINGS.md for why.
 
+## 2026-12-26: plug fallback - a device keeps its name when its plug drops off WiFi
+- **`fallback: true`** on a plug (optional **`fallback_watts`**): the pool heat pump's Sonoff went "unavailable"
+  while the heat pump kept running, so its 2.9 kW landed in phase A as an "unknown, heater-type" load and
+  House untracked jumped by 2.9 kW. While a fallback plug is offline the detector now puts the matching unexplained
+  load on its phase (within 30% of its last running watts, starting around or after the plug dropped, and any
+  later one as the device cycles) down to the device. It shows as `sensor.<plug>_fallback`, "<name> (plug offline)",
+  with `detected: true`, so Phase X untracked takes it off, and the House untracked template subtracts it too.
+  It reads 0 W while the plug is reporting, so nothing is counted twice.
+- Those runs are left out of "Unrecognised loads on" and never become discovery candidates (new engine hook
+  `Library.claimed`; nothing changes when no plug has `fallback`).
+
 ## 2026-12-26: free kWh over the daily cap priced from the bill; weather falls back to the forecast
 - **`tariff.free_over_cap_price`** (new, default 0.31): free-window kWh over `free_cap_kwh` were counted at the
   shoulder price (55c). GloBird's bill for 25 Dec 2026 (54.96 kWh in 11am-2pm, $1.81 usage) puts the overflow at

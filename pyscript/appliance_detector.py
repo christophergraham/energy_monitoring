@@ -92,6 +92,8 @@ class Library:
         self.on_known = None    # optional fn(ph, slug, watts, t) when a known device switches on
         self.on_off = None      # optional fn(ph, label, watts, t, seconds) when anything switches off
         self.on_event = None    # optional fn(event) when a run has finished (fingerprint + who it was put down to)
+        self.claimed = None     # optional fn(ph, t0, watts) -> True if an unexplained load was really a metered
+                                # device whose plug was offline (plug fallback): don't learn it as a new device
         self.examples = []      # fingerprints of runs whose device is known: {dev, ph, dp, dq, hour, dur, src, t}
         self.vote_fn = None     # fast (compiled) copy of fingerprint_vote, when running inside Home Assistant
 
@@ -948,6 +950,9 @@ class Phase:
                 for tc, dd in vd[1].get(self.ph, []):
                     if a[5] - 3 <= tc <= t + 15 and 0.6 * a[2] <= abs(dd) <= 1.6 * a[2]:
                         plug_lag = True
+        # an unknown that was a metered device running while its plug was offline: not a new device either
+        if a[0] == "unk-" and lib.claimed and lib.claimed(self.ph, a[5], a[2]):
+            plug_lag = True
         if a[0] == "unk-" and lib.on_event and a[2] >= MIN_EVENT and not plug_lag:
             lib.on_event({"ph": self.ph, "dev": None, "dp": a[2], "dq": a[4], "dur": a[3], "t0": a[5],
                           "hour": time.localtime(a[5]).tm_hour if HAVE_TIME else hour})
@@ -1168,7 +1173,9 @@ HELPER_ENERGY = ["hot_water_dispenser", "microwave", "toaster", "coffee_machine"
 
 G = {"find": None, "watch": None, "watch_hit": 0, "watch_sent": 0, "lib": None, "ph": {}, "day": None, "stats": {}, "was_p": {}, "dirty": False, "last_save": 0, "pub_devs": [],
      "today": {}, "last_tick": None, "pulse": {}, "pulse_p": {}, "events": [], "evid": 1, "conf": {}, "rsel": None,
-     "veto_z": {}, "veto_c": {}, "plug_trig": [], "plug_last": {}}
+     "veto_z": {}, "veto_c": {}, "plug_trig": [], "plug_last": {}, "fb": {}, "fb_claims": []}
+# plugs with "fallback: true": entity -> {"name", "ph", "watts" (config: typical running W, optional)}
+FALLBACK = {}
 
 
 @pyscript_compile
@@ -1207,6 +1214,7 @@ def _apply_config(cfg):
     METERED_NAMES.clear()
     ALWAYS_BUSY.clear()
     ABS_PLUGS.clear()
+    FALLBACK.clear()
     NOTIFY["service"] = str(cfg.get("notify") or "notify").replace("notify.", "", 1)
     for pl in (cfg.get("plugs") or []):
         e = pl["entity"]
@@ -1216,6 +1224,9 @@ def _apply_config(cfg):
             ALWAYS_BUSY.append(e)
         if pl.get("abs"):
             ABS_PLUGS.append(e)
+        if pl.get("fallback"):
+            FALLBACK[e] = {"name": pl.get("name") or e, "ph": str(pl.get("phase", "a")).lower(),
+                           "watts": float(pl["fallback_watts"]) if pl.get("fallback_watts") else None}
     log.info("appliance detector: %d phases, %d metered devices from %s" % (len(PHASES), len(METERED), CONFIG_FILE))
 
 
@@ -1270,6 +1281,8 @@ def _load():
     lib.on_known = _live_on_known
     lib.on_off = _live_on_off
     lib.on_event = _live_on_event
+    lib.claimed = _fb_claimed
+    G["fb"] = (data or {}).get("fb") or {}
     try:
         lib.vote_fn = _make_vote(task.executor(_read_file, SELF))
     except Exception as ex:
@@ -1355,6 +1368,134 @@ def _watch_plugs():
         G["plug_trig"].append(_plug_trigger(e, METERED_NAMES[e][1], e in ABS_PLUGS))
 
 
+# ---- plug fallback ("fallback: true" on a plug) ----
+# A plug that drops off WiFi reads "unavailable", the phase-maths templates count it as 0 W, and its device's watts
+# land in the phase's unmetered load: the engine sees an unexplained step about the size of the plug's last
+# reading (the pool heat pump's Sonoff: "unknown 2918 W, heater-type" the minute it went offline). While the plug
+# is offline that unknown - and any later one the same size on that phase, as the device cycles - is put down to
+# the plug's device: shown as sensor.<plug>_fallback (detected: true, so phase X untracked takes it off and the
+# house untracked template subtracts it) and never learned as a new device.
+FB_TOL = 0.3        # an unknown within 30% (at least 200 W) of the device's running watts is the device
+FB_MIN_RUN = 100    # W: plug readings above this are "running" and update the expected watts
+FB_KEEP = 600       # s: a claimed load still counts as the device this long after it goes (the step down can lag)
+
+
+def _fb_id(e):
+    return "sensor." + e.split(".", 1)[-1] + "_fallback"
+
+
+def _fb_reading(e):
+    try:
+        v = float(state.get(e))
+    except Exception:
+        return None
+    if e in ABS_PLUGS:
+        v = abs(v)
+    try:
+        if state.getattr(e).get("unit_of_measurement") == "kW":
+            v = v * 1000
+    except Exception:
+        pass
+    return v
+
+
+def _fb_claimed(ph, t0, w):
+    """Engine hook: was the unexplained load that started at t0 a plug-fallback device?"""
+    for c in G["fb_claims"]:
+        if c[0] == ph and abs(c[1] - t0) < 1:
+            return True
+    return False
+
+
+def _fb_match(e, s, P):
+    """The unexplained load on the plug's phase that is its device, or None."""
+    run = s.get("run") or FALLBACK[e]["watts"]
+    if not run:
+        return None
+    best = None
+    for u in P.unknown:
+        if u["p"] < MIN_EVENT:
+            continue
+        if s.get("claim") is not None and abs(u["t0"] - s["claim"]) < 1:
+            return u   # keep the one already claimed, even if its watts have drifted
+        if u["t0"] < s["off"] - 180:
+            continue   # was already running before the plug went offline: something else
+        if abs(u["p"] - run) > max(200, FB_TOL * run):
+            continue
+        if _fb_claimed(P.ph, u["t0"], u["p"]) and abs(u["t0"] - (s.get("claim") or -1)) >= 1:
+            continue   # another offline plug's device
+        if best is None or abs(u["p"] - run) < abs(best["p"] - run):
+            best = u
+    return best
+
+
+def _fb_tick(t, dt):
+    keep = []
+    for c in G["fb_claims"]:
+        if c[2] is None or t - c[2] < FB_KEEP:
+            keep.append(c)
+    G["fb_claims"] = keep
+    for e in FALLBACK:
+        f = FALLBACK[e]
+        P = G["ph"].get(f["ph"])
+        if P is None:
+            continue
+        s = G["fb"].setdefault(e, {"run": None, "off": None, "claim": None, "kwh": 0.0})
+        v = _fb_reading(e)
+        w = 0
+        if v is not None:
+            if s.get("off") is not None:
+                P.ev(t, "%s plug back online (%d W)" % (f["name"], v))
+                G["dirty"] = True
+            s["off"] = None
+            _fb_release(e, s, t)
+            if v > FB_MIN_RUN:
+                s["run"] = round(v)
+        else:
+            if s.get("off") is None:
+                # first time we see it offline; after a restart with no record, any matching load will do
+                s["off"] = t if G["last_tick"] is not None else 0
+                s["kwh"] = 0.0
+                P.ev(t, "%s plug offline (last %d W): watching phase %s for it" % (f["name"], s.get("run") or 0, f["ph"].upper()))
+                G["dirty"] = True
+            u = _fb_match(e, s, P)
+            if u is not None:
+                if s.get("claim") is None or abs(u["t0"] - s["claim"]) >= 1:
+                    _fb_release(e, s, t)
+                    s["claim"] = u["t0"]
+                    P.ev(t, "%s (plug offline) on: %d W" % (f["name"], u["p"]))
+                    G["dirty"] = True
+                have = False
+                for c in G["fb_claims"]:
+                    if c[3] == e and abs(c[1] - u["t0"]) < 1:
+                        c[2] = None
+                        have = True
+                if not have:   # (also after a restart: the claim is saved, the list isn't)
+                    G["fb_claims"].append([f["ph"], u["t0"], None, e])
+                w = u["p"]
+            else:
+                _fb_release(e, s, t)
+            s["kwh"] = s.get("kwh", 0.0) + w * dt / 3.6e6
+        off = s.get("off") is not None
+        state.set(_fb_id(e), int(round(w)), {
+            "friendly_name": f["name"] + " (plug offline)" if off else f["name"] + " fallback",
+            "unit_of_measurement": "W", "device_class": "power", "state_class": "measurement",
+            "icon": "mdi:power-plug-off" if off else "mdi:power-plug", "detected": True, "phase": f["ph"].upper(),
+            "running": w > 0, "plug": e, "plug_offline": off,
+            "offline_since": time.strftime("%H:%M", time.localtime(s["off"])) if off and s["off"] else None,
+            "expected_w": s.get("run") or f["watts"], "kwh_while_offline": round(s.get("kwh", 0.0), 3)})
+
+
+def _fb_release(e, s, t):
+    """The claimed load has gone (or the plug is back): keep the claim a while so its step down isn't learned."""
+    if s.get("claim") is None:
+        return
+    for c in G["fb_claims"]:
+        if c[3] == e and abs(c[1] - s["claim"]) < 1 and c[2] is None:
+            c[2] = t
+    s["claim"] = None
+
+
 ALWAYS_BUSY = ["sensor.smart_plug_mini_power_4", "sensor.smart_plug_mini_power_5", "sensor.smart_plug_mini_power_6",
                "sensor.dryer_current_consumption", "sensor.smart_plug_mini_power_10", "sensor.fishpond_current_consumption",
                "sensor.chlorinator_pool_power", "sensor.smart_plug_mini_power_2"]
@@ -1408,7 +1549,7 @@ def _save():
         live[ph] = {"base": P.base, "quiet": P.quiet, "on": P.on, "unknown": P.unknown}
     data = {"devices": lib.devices, "cands": lib.cands, "nextid": lib.nextid, "stats": G["stats"], "day": G["day"],
             "live": live, "saved": time.time(), "examples": lib.examples, "events": G["events"][-80:],
-            "evid": G["evid"], "conf": G["conf"]}
+            "evid": G["evid"], "conf": G["conf"], "fb": G["fb"]}
     task.executor(_write_file, LIBFILE, json.dumps(data))
     G["dirty"] = False
     G["last_save"] = time.time()
@@ -1718,7 +1859,7 @@ def _publish_lists():
         unk[ph.upper()] = []
     for ph in G["ph"]:
         for u in G["ph"][ph].unknown:
-            if u["p"] >= MIN_EVENT:
+            if u["p"] >= MIN_EVENT and not _fb_claimed(ph, u["t0"], u["p"]):
                 unk[ph.upper()].append({"w": int(u["p"]), "since": time.strftime("%H:%M", time.localtime(u["t0"])),
                                         "kind": kind(u["p"], u.get("q")) if u.get("q") is not None else ""})
     metered = []
@@ -1988,6 +2129,10 @@ def appliance_detector_tick():
         G["ph"][ph].sample(t, v, hour, q)
         _check_adds_up(ph, t, v, hour, q)
     dt = 5 if G["last_tick"] is None else min(60, t - G["last_tick"])
+    try:
+        _fb_tick(t, dt)
+    except Exception as ex:
+        log.warning("appliance detector plug fallback failed: %s" % ex)
     G["last_tick"] = t
     _find_tick(t)
     _publish_now()
@@ -2009,7 +2154,7 @@ def _publish_now():
         unk[ph.upper()] = []
     for ph in G["ph"]:
         for u in G["ph"][ph].unknown:
-            if u["p"] >= MIN_EVENT:
+            if u["p"] >= MIN_EVENT and not _fb_claimed(ph, u["t0"], u["p"]):
                 unk[ph.upper()].append({"w": int(u["p"]), "since": time.strftime("%H:%M", time.localtime(u["t0"])),
                                         "kind": kind(u["p"], u.get("q")) if u.get("q") is not None else ""})
     n = 0
